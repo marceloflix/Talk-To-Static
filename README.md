@@ -9,9 +9,7 @@
   No copied voices. Every word was really on the air, in the golden days of radio.
 </p>
 
-<p align="center">
-  <a href="web/trailer.mp4"><img src=".github/images/trailer.webp" width="280" alt="Watch the trailer"></a>
-</p>
+https://github.com/user-attachments/assets/b346bbd3-887f-47df-9e90-024add4ef2d1
 
 ## How it works
 

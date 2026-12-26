@@ -265,6 +265,13 @@ $("#famon").onclick = () => family({ on: !$("#famlink").value }); $("#famlink").
 $("#famcopy").onclick = async () => { const l = $("#famlink"); try { await navigator.clipboard.writeText(l.value); } catch { l.select(); document.execCommand("copy"); } $("#famcopy").textContent = "Copied"; setTimeout(() => { $("#famcopy").textContent = "Copy"; }, 1600); };
 const unfold = d => { d.showModal(); d.scrollTop = 0; d.focus(); if (!calm) paper(d); };      // always from the top, also on a small screen
 const fold = d => { if (d.fold) d.fold(); else if (d.open) calm ? d.close() : paper(d, true); };      // and it closes the same way, backwards. Closing it while it still opens turns it around; a second time closes it at once
+// a scroll bar like the drawings, on a phone or in a small window: a thin ink line with a yellow slider. The mouse can pull it
+for (const d of [$("#setup"), $("#how")]) {
+  const bar = document.createElement("div"), b = document.createElement("i"); bar.className = "slidebar"; bar.setAttribute("aria-hidden", "true"); bar.append(b); let from = null;
+  const lay = () => { const see = d.clientHeight, all = d.scrollHeight, long = see - 24, h = 46; bar.hidden = all - see < 2; bar.style.setProperty("--long", long + "px"); b.style.height = h + "px"; b.style.transform = `translateY(${(long - h) * d.scrollTop / Math.max(1, all - see)}px)`; bar.pull = (all - see) / Math.max(1, long - h); };
+  const seen = new ResizeObserver(lay); for (const e of [d, ...d.children]) seen.observe(e); d.addEventListener("scroll", lay, { passive: true }); d.prepend(bar);
+  b.onpointerdown = e => { from = [e.clientY, d.scrollTop]; b.setPointerCapture(e.pointerId); e.preventDefault(); }; b.onpointermove = e => { if (from) d.scrollTop = from[1] + (e.clientY - from[0]) * bar.pull; }; b.onpointerup = b.onpointercancel = () => { from = null; };
+}
 // the paper opens along its own fold: "How it works" flips down, Set up opens to the side like a card. Two copies of the page do it, then the real one stands there. shut: the same film backwards
 function paper(d, shut = false) {
   const w = d.offsetWidth, h = d.offsetHeight, far = d.scrollTop, half = d.querySelector(".fold"), line = half ? (half.offsetTop - 20 - far) / h : 0, down = !!half || innerWidth <= 700, at = line > .35 && line < .65 ? line : .5, kids = [...d.children], pad = getComputedStyle(d).padding, S = [...d.querySelectorAll("select")];
@@ -274,7 +281,7 @@ function paper(d, shut = false) {
   const turn = a => down ? `rotateX(${a}deg)` : `rotateY(${-a}deg)`, t = { duration: 780, fill: "both", direction: shut ? "reverse" : "normal" }; box.append(rest, flap); d.append(box); d.classList.add("unfolding");
   const A = [box.animate([{ opacity: 0, transform: `translate(${down ? 0 : w * .22}px, ${down ? h * .22 : 24}px) scale(.94) rotate(-1.5deg)` }, { opacity: 1, offset: .16 }, { opacity: 1, transform: "none" }], { ...t, easing: "cubic-bezier(.3, .7, .3, 1)" }),
     flap.animate([{ transform: turn(180) }, { transform: turn(180), offset: .16, easing: "cubic-bezier(.5, 0, .35, 1)" }, { transform: turn(-7), offset: .8, easing: "ease-in-out" }, { transform: turn(0) }], t), dark.animate([{ opacity: .4 }, { opacity: .4, offset: .16 }, { opacity: 0, offset: .7 }, { opacity: 0 }], t)];
-  const flat = () => { clearTimeout(late); A.forEach(a => a.cancel()); box.remove(); d.classList.remove("unfolding"); d.removeEventListener("close", flat); d.fold = null; }, done = () => { if (shut) d.close(); flat(); }; let late = setTimeout(done, 1500); A[1].onfinish = done; d.addEventListener("close", flat);
+  const flat = () => { clearTimeout(late); A.forEach(a => a.cancel()); box.remove(); d.classList.remove("unfolding"); d.removeEventListener("close", flat); d.fold = null; d.dispatchEvent(new Event("scroll")); }, done = () => { if (shut) d.close(); flat(); }; let late = setTimeout(done, 1500); A[1].onfinish = done; d.addEventListener("close", flat);
   d.fold = () => { if (shut) return done(); shut = true; A.forEach(a => a.reverse()); clearTimeout(late); late = setTimeout(done, 1500); };
 }
 const setup = () => { unfold($("#setup")); if (!document.body.classList.contains("guest")) family(); }; $("#open").onclick = setup; $("#close").onclick = () => fold($("#setup"));

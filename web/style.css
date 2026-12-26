@@ -152,6 +152,9 @@ footer { margin-top: 9px; font-size: 13.5px; line-height: 1.35; color: var(--fad
 
 dialog { margin: auto; width: min(480px, calc(100% - 32px)); padding: 26px 28px; border: 0; border-radius: 3px; color: var(--ink); font: 16.5px/1.45 Typed, "Courier New", monospace; background: linear-gradient(118deg, #fff6 0, #fff0 34%, #6b3a001f 100%), url(img/paper.webp) 0 0/512px; box-shadow: 1px 1px 1px #0009, 4px 7px 10px #0007, 18px 28px 60px #000a; }
 dialog:focus-visible { outline: none; }
+#setup, #how { --in: -28px; --up: 24px; scrollbar-width: none; } #setup::-webkit-scrollbar, #how::-webkit-scrollbar { display: none; }      /* our own scroll bar instead */
+.slidebar { position: sticky; z-index: 2; top: calc(12px - var(--up)); height: 0; margin: calc(12px - var(--up)) 0 calc(var(--up) - 12px); } .slidebar[hidden], .folded .slidebar { display: none; } .slidebar::before { content: ""; position: absolute; top: 0; right: calc(var(--in) + 3.2px); width: 1.6px; height: var(--long); background: var(--ink); opacity: .3; border-radius: 1px; }
+.slidebar i { position: absolute; top: 0; right: var(--in); width: 8px; background: var(--yellow); border: 1.6px solid var(--ink); border-radius: 5px; cursor: grab; touch-action: none; } .slidebar i::after { content: ""; position: absolute; inset: -4px -5px; } .slidebar i:active { cursor: grabbing; }
 /* the paper while it unfolds (paper in app.js) */
 .unfolding { overflow: visible; background: none; box-shadow: none; } .unfolding > :not(.folded) { visibility: hidden; }
 .folded { position: absolute; inset: 0; perspective: 1700px; perspective-origin: 50% 40%; } .leaf, .page, .face, .rear, .dark { position: absolute; } .leaf { transform-style: preserve-3d; } .face, .rear, .dark { inset: 0; } .face { overflow: hidden; box-shadow: 4px 9px 26px #0008; } .face, .rear { border-radius: 3px; backface-visibility: hidden; }
@@ -209,8 +212,8 @@ dialog form, .fam { display: flex; gap: 8px; } .fam input { min-width: 0; } .gue
 @media (hover: none) and (pointer: coarse) { .keys { display: none; } }      /* a phone has no space bar */
 #talk, .row, .fresh { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: #0000; }
 @media (max-width: 700px) {
-  .paper { padding: 16px 18px 10px; } #setup .pick { grid-template-columns: 1fr; } #setup { padding: 22px 20px; } .halves { grid-template-columns: 1fr; } .halves::before { display: none; }
-  #how { padding: 20px 20px 18px; text-align: left; } .steps { grid-template-columns: 1fr; gap: 12px; } .steps .mix { grid-column: auto; } .fold::before { left: -20px; right: -20px; } .steps li { display: grid; grid-template-columns: 118px 1fr; column-gap: 18px; align-items: center; } .steps li + li::before { display: none; }
+  .paper { padding: 16px 18px 10px; } #setup .pick { grid-template-columns: 1fr; } #setup { --in: -14px; --up: 22px; padding: 22px 20px; } .halves { grid-template-columns: 1fr; } .halves::before { display: none; }
+  #how { --in: -14px; --up: 20px; padding: 20px 20px 18px; text-align: left; } .steps { grid-template-columns: 1fr; gap: 12px; } .steps .mix { grid-column: auto; } .fold::before { left: -20px; right: -20px; } .steps li { display: grid; grid-template-columns: 118px 1fr; column-gap: 18px; align-items: center; } .steps li + li::before { display: none; }
   #how svg, .pic { height: 78px; margin: 0; } .steps li:has(.bubble), .steps .mix { grid-template-columns: 1fr; gap: 8px; } .pic { height: auto; justify-content: flex-start; } .bubble { margin-bottom: 12px; } .bubble { max-width: 280px; } .steps small { grid-column: 2; margin-top: -26px; white-space: normal; }
 }
 

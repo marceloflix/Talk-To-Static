@@ -9,7 +9,7 @@
   No copied voices. Every word was really on the air, in the golden days of radio.
 </p>
 
-https://github.com/user-attachments/assets/b346bbd3-887f-47df-9e90-024add4ef2d1
+https://github.com/user-attachments/assets/a7a0f88b-bba7-41f5-bca4-e96ff5403f79
 
 ## How it works
 

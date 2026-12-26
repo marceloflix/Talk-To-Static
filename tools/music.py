@@ -26,6 +26,23 @@ RECORDS = [
  ("78_kiss-me-again_old-homestead-trio-victor-herbert_gbia0440194a", "Kiss Me Again - Old Homestead Trio - Victor Herbert.mp3", "Kiss Me Again", "Old Homestead Trio", 1920, "slow love romantic waltz calm"),
  ("loc-jukebox-68570-linger-awhile", "jukebox-68570_linger-awhile.mp3", "Linger Awhile", "Paul Whiteman and his Orchestra", 1923, "jazz dance happy love"),
  ("silent1912", "silent1912.mp3", "Silent Night", "Elizabeth Spencer and trio", 1912, "christmas"),
+ # the work day, 2026-12-25
+ ("78_society-blues_kid-orys-sunshine-orchestra-papa-mutt-carey-kid-ory-dink-johnson-fre_gbia0215087b", "SOCIETY BLUES - KID ORY'S SUNSHINE ORCHESTRA.mp3", "Society Blues", "Kid Ory's Sunshine Orchestra", 1922, "jazz blues dance party"),
+ ("78_bees-knees_the-original-memphis-five-lopez-and-lewis_gbia0278930a", "BEE'S KNEES - The Original Memphis Five - Lopez and Lewis.mp3", "Bee's Knees", "The Original Memphis Five", 1922, "jazz dance fast happy party"),
+ ("78_it-had-to-be-you_marion-harris-phil-ohman-isham-jones-gus-kahn_gbia3004828a", "IT HAD TO BE YOU - MARION HARRIS - Phil Ohman.mp3", "It Had to Be You", "Marion Harris", 1924, "love romantic slow singer voice"),
+ ("78_aloha-oe-farewell-to-thee_alma-gluck-and-orpheus-quartet-queen-liliuokalani_gbia0290540a", "Aloha Oe (Farewell to Thee) - Alma Gluck and Orpheus Quartet.mp3", "Aloha Oe", "Alma Gluck and the Orpheus Quartet", 1917, "hawaii beach slow calm singer voice summer"),
+ ("78_my-honalulu-hula-girl_louise-ferera--geenus-trio_gbia0000460a", "My Honalulu Hula Girl - Louise, Ferera & Geenus Trio.mp3", "My Honolulu Hula Girl", "Louise, Ferera and Greenus", 1918, "hawaii beach guitar calm summer"),
+ ("78_entry-of-the-gladiators-march_julius-fucik_gbia0178682a", "Entry of the Gladiators March - Julius Fucik.mp3", "Entry of the Gladiators", "a military band", 1914, "circus clown funny fast happy"),
+ ("78_funiculi-funicula_vessellas-italian-band-denza_gbia3033472b", "Funiculi-Funicula - Vessella's Italian Band.mp3", "Funiculi, Funicula", "Vessella's Italian Band", 1913, "italian happy fast party"),
+ ("78_turkish-march_mischa-elman-josef-bonime-beethoven-leopold-auer_gbia0197702a", "Turkish March - Mischa Elman - Josef Bonime.mp3", "Turkish March", "Mischa Elman, violin", 1919, "violin classical beethoven fast"),
+ ("78_habanera-love-is-like-a-wood-bird_geraldine-farrar-bizet_gbia0044238a", "Habanera (Love is Like a Wood Bird) - Geraldine Farrar.mp3", "Habanera from Carmen", "Geraldine Farrar", 1914, "opera classical carmen bizet voice singer"),
+ ("78_tu-habanera-to-you-a-song-of-havana_alma-gluck-sanchez-fuentes_gbia0030468b", "Tu-Habanera (To You-A Song of Havana) - Alma Gluck.mp3", "Tu", "Alma Gluck", 1911, "spanish latin cuba havana slow voice singer"),
+ ("78_a-cuba_tito-schipa-schipa_gbia0021677b", "A Cuba - Tito Schipa - Schipa.mp3", "A Cuba", "Tito Schipa", 1925, "spanish latin cuba voice singer"),
+ ("78_la-percanta-esta-triste_carlos-gardel-v-greco_gbia0041338b", "La Percanta Esta Triste - Carlos Gardel - V. Greco.mp3", "La percanta está triste", "Carlos Gardel", 1921, "spanish latin tango guitar voice singer"),
+ ("shreveport-stomp-jelly-roll-morton-1924", "Shreveport Stomp - Jelly Roll Morton (1924).mp3", "Shreveport Stomp", "Jelly Roll Morton", 1924, "jazz piano fast happy ragtime"),
+ ("loc-jukebox-62411-funeral-march-of-a-marionette", "jukebox-62411_funeral-march-of-a-marionette.mp3", "Funeral March of a Marionette", "Victor Symphony Orchestra", 1922, "classical orchestra funny spooky"),
+ ("78_the-okeh-laughing-record_gbia0046783a", "The Okeh Laughing Record.mp3", "The Laughing Record", "somebody who can not stop", 1922, "funny laughing happy"),
+ ("78_corn-on-the-cob_cliff-hess-banta--hess-with-selvins-orchestra_gbia0000417b", "Corn on The Cob - Cliff Hess - Banta & Hess with Selvin's Orchestra.mp3", "Corn on the Cob", "Cliff Hess and Selvin's Orchestra", 1923, "piano dance fast happy"),
 ]
 def sound(p): return np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", p, "-ac", "1", "-ar", "24000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
 def fetch(i, f):

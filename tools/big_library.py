@@ -23,6 +23,17 @@ PLAN = {
  "NasaApollo11OnboardRecordings": ("Apollo 11", "history", 25, 5, ""), "OTRR_American_History_Singles": ("American History", "history", 40, 2, ""),
  # old commercials
  "RadioCommercialsShows": ("Old radio commercials", "ad", 25, 3, ""), "VintageRadioCommercials": ("Old radio commercials", "ad", 25, 3, ""),
+ # the work day, 2026-12-25: funny and family shows first (weak topics were family, wishes, pets, films, computers)
+ "TheLifeOfRiley": ("The Life of Riley", "comedy", 140, 3, ""), "MyFavoriteHusband": ("My Favorite Husband, Lucille Ball", "comedy", 140, 3, ""), "FatherKnowsBest45Episodes": ("Father Knows Best", "comedy", 130, 3, ""), "otr_bobandray": ("Bob and Ray", "comedy", 140, 3, ""),
+ "OtrMyFriendIrma": ("My Friend Irma", "comedy", 110, 3, ""), "DuffysTavern_524": ("Duffy's Tavern", "comedy", 110, 3, ""), "AdventuresOfOzzie_Harriet": ("Ozzie and Harriet", "comedy", 100, 3, ""), "OTRR_Claudia_Singles": ("Claudia", "drama", 150, 3, ""), "EdgarBergenAndCharlieMccarthyIi": ("Edgar Bergen and Charlie McCarthy", "comedy", 200, 6, ""),
+ "TheAldrichFamily": ("The Aldrich Family", "comedy", 90, 3, ""), "otr_easyaces": ("Easy Aces", "comedy", 90, 2, ""), "red-skelton-show_202008": ("Red Skelton", "comedy", 120, 4, ""), "BabySnooksOldTimeRadio": ("Baby Snooks", "comedy", 80, 3, ""), "vicandsade1": ("Vic and Sade", "comedy", 150, 5, ""), "OTRR_Mel_Blanc_Singles": ("The Mel Blanc Show", "comedy", 120, 6, ""),
+ "OTRR_Halls_Of_Ivy_Singles": ("The Halls of Ivy", "comedy", 100, 3, ""), "otr_fredallen": ("Fred Allen", "comedy", 80, 3, ""), "Life_With_Luigi": ("Life with Luigi", "comedy", 70, 3, ""), "ItPaysToBeIgnorant": ("It Pays to Be Ignorant", "comedy", 60, 3, ""), "stan_freberg_show": ("Stan Freberg", "comedy", 60, 4, ""), "OTRR_Joan_Davis_Singles": ("Joan Davis", "comedy", 90, 6, ""),
+ "OTRR_Day_in_the_Life_of_Dennis_Day_Singles": ("Dennis Day", "comedy", 90, 6, ""), "The_Bob_Hope_Program": ("Bob Hope", "comedy", 50, 3, ""), "TheJimmyDuranteShow": ("Jimmy Durante", "comedy", 40, 3, ""), "Milton_Berle_47-48": ("Milton Berle", "comedy", 30, 3, ""), "QuizKids": ("Quiz Kids", "talk", 40, 4, ""),
+ "OTRR_Lux_Radio_Theatre_Season_12_Singles": ("Lux Radio Theater", "movie", 160, 4, ""), "OTRR_Lux_Radio_Theatre_Season_16_Singles": ("Lux Radio Theater", "movie", 160, 5, ""), "OTRR_Old_Gold_Comedy_Theater_Singles": ("Old Gold Comedy Theater", "movie", 90, 6, ""),
+ "OTRR_Theater_Five_Singles": ("Theater Five", "drama", 140, 3, ""), "OTRR_Damon_Runyon_Singles": ("Damon Runyon Theater", "drama", 100, 6, ""), "OTRR_CBS_Radio_Workshop_Singles": ("CBS Radio Workshop", "drama", 60, 4, ""), "OTRR_Dr_Kildare_Singles": ("Dr. Kildare", "drama", 60, 3, ""), "OTRR_2000_Plus_Singles": ("2000 Plus", "drama", 60, 5, ""),
+ # NASA, the real press talks of the astronauts, 1965 and 1966: clean voices in a room (the radio from space itself gave 4 clips out of 5 recordings)
+ "3304_Gemini_6_Crew-Pre-Flight_News_Conference.wav": ("NASA, the Gemini astronauts", "history", 60, 60, ""), "3095_Gemini_12_Post_Flight_Press_Conference.wav": ("NASA, the Gemini astronauts", "history", 50, 50, ""),
+ # Only old sound, about 1930 to 1965. So no NASA podcast, no NASA radio of the 1980s, no Sears Radio Theater (1979)
 }
 # special cases: only the sound is kept from these films
 FILM = {"Albert-Einstein-Speech": ("Albert Einstein", "thinker", "Real+Speech+Of+Albert+Einstein_Voice+Of+Albert+Einstein_Einstein+Was+Speaking.ogv", 137)}
@@ -81,7 +92,7 @@ def main(share=1.0):
     todo = [j for j in J if not os.path.exists(f"{BIG}/{j['id']}.mp3")]; todo.sort(key=lambda j: zlib.crc32(str(j["id"]).encode()))
     print(f"{len(J)} pieces from {len({j['show'] for j in J})} shows, {sum(j['secs'] for j in J)/3600:.1f} hours, {sum(j['b']-j['a'] for j in J)/1e6:.0f} MB; {len(todo)} still to download", flush=True); got = bad = 0
     def go(j): return j, curl(f"https://archive.org/download/{j['item']}/" + urllib.parse.quote(j["file"]), f"{BIG}/{j['id']}.mp3", "-r", f"{j['a']}-{j['b']}", least=min(50000, j["b"]-j["a"]))
-    with ThreadPoolExecutor(10) as ex:
+    with ThreadPoolExecutor(6) as ex:
         for k, f in enumerate(as_completed([ex.submit(go, j) for j in todo]), 1):
             j, n = f.result(); got += n; bad += not n
             if not n: print("could not get", j["show"], j["file"][:60], flush=True)

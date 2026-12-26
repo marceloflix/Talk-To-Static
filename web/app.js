@@ -84,7 +84,7 @@ async function say(text, alone) {
   const h = { at: ctx.currentTime + (++since > 2 ? 2.6 : 6) }, quick = free.checked && !alone && !document.body.classList.contains("guest") ? await reaction(text, id, h) : ""; if (id !== turn) return; if (!quick) searching(id, h);      // at most in every third answer, or when it takes really long
   wait(h.at - .7, async () => { if (h.said) return; const c = (await post("/api/hold", {}).catch(() => 0)).clip; if (!c || id !== turn) return; await radio.load("/clips/" + c.id + ".ogg"); h.clip = c; });
   try {
-    const r = await post("/api/say", { ...(alone ? { silent: true } : { text }), quick, more: $("#more").checked }); if (id !== turn) return;
+    const r = await post("/api/say", { ...(alone ? { silent: true } : { text }), quick, more: $("#more").checked }); if (id !== turn) return; if (r.do) obey(r.do);
     await Promise.all(r.play.flatMap(c => c.parts || [c]).map(c => radio.load("/clips/" + c.id + ".ogg"))); if (id !== turn) return;
     if (h.said && heldTo > ctx.currentTime) await new Promise(ok => setTimeout(ok, (heldTo - ctx.currentTime) * 1000)); if (id !== turn) return;      // let him finish his "just a moment"
     timers.forEach(clearTimeout); timers = []; const first = h.said ? 1 : 0, row = add("bee", "", [...(first ? [h.said] : []), ...r.play, ...(r.music ? [song(r.music)] : [])]); if (first) row.children[0].classList.add("on"); set("playing");
@@ -95,6 +95,12 @@ async function say(text, alone) {
     wait(p.end, async () => { if (id !== turn) return; if (r.music) { await evening(r.music, id, row.lastChild, text); if (id !== turn) return; } set("idle"); if (free.checked) listen(); });
     info(r.note || (null));
   } catch (e) { if (id === turn) { hush(); set("idle"); line.textContent = e.message; } }
+}
+
+// a simple order: the knob or the switch moves by itself, as if you did it. ("stop": the music already stopped when you talked)
+function obey(d) {
+  if ("volume" in d) { const v = $("#volume"); v.value = typeof d.volume === "string" ? Math.max(5, +v.value + +d.volume) : d.volume; v.dispatchEvent(new Event("input")); }
+  if ("more" in d && $("#more").checked !== d.more) { $("#more").checked = d.more; $("#more").dispatchEvent(new Event("change")); }
 }
 
 // ---------- old records ----------

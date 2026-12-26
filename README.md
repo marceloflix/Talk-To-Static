@@ -15,6 +15,8 @@ https://github.com/user-attachments/assets/b346bbd3-887f-47df-9e90-024add4ef2d1
 
 <img src=".github/images/how.webp" width="980" alt="Before you talk: old radio shows are cut into short clips, only the clear ones pass, and they go into Static's crate. When you talk: Static picks what fits, and answers with old lines, or with new ones cut from single words.">
 
+<p align="center"><sub>The brain is Google Gemini. Offline, for now, it is Qwen3.5 2B: a small model that runs on the laptop itself.</sub></p>
+
 ## What Static can do
 
 <img src=".github/images/can.webp" width="980" alt="Plays old records: just say, play some music! Learns from you: more of this, never again. Fits in your pocket: one link, and it is on your phone.">
@@ -54,7 +56,7 @@ recordings/
 - **Half an hour of radio** takes about 5 minutes, and gives Static about 100 new sentences.
 - **Real people,** like a speech? Add `--real`, and Static only uses their whole sentences.
 - **You need** [ffmpeg](https://ffmpeg.org). The first time, the tool also downloads its ears (480 MB).
-- **Old records?** `python3 tools/music.py` brings 20 of them (about 80 MB).
+- **Old records?** `python3 tools/music.py` brings 35 of them (about 160 MB).
 - **No shows yet?** Look at the [Internet Archive](https://archive.org/details/oldtimeradio).
 
 <p align="center"><i>"Now don't say a word to anybody."</i></p>

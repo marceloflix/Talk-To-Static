@@ -1,0 +1,10 @@
+# your key and settings
+.env
+settings.json
+# your clips, and what the tools make
+library/
+recordings/
+models/
+workshop/
+.venv/
+__pycache__/

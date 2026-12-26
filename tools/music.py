@@ -1,0 +1,57 @@
+"""Static's old records: real music that was recorded up to 1925 (free in the USA) from the Internet Archive.
+   python3 tools/music.py          downloads what is missing (about 4 MB a record), checks every record and puts it into library/music
+   To add one: a line in RECORDS (archive id, file, title, who plays, year, words that call it). Not in git: library/music"""
+import json, os, re, subprocess, sys, urllib.parse, urllib.request, numpy as np
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."); RAW, LIB = f"{ROOT}/workshop/music", f"{ROOT}/library/music"
+RECORDS = [
+ ("EDIS-SRP-0192-13", "EDIS-SRP-0192-13.mp3", "Prelude in C sharp minor", "Sergei Rachmaninoff", 1919, "classical piano rachmaninoff slow"),
+ ("rhapblue11924", "rhapblue11924_vbr.mp3", "Rhapsody in Blue", "George Gershwin and Paul Whiteman", 1924, "jazz classical piano orchestra gershwin"),
+ ("charleston1925", "charleston1925_vbr.mp3", "Charleston", "Golden Gate Orchestra", 1925, "jazz dance fast party happy"),
+ ("EDIS-SRP-0197-09", "EDIS-SRP-0197-09.mp3", "Moonlight Sonata", "Bellini Ensemble Unique", 1924, "classical slow calm beethoven sleep"),
+ ("EDIS-SRP-0197-06", "EDIS-SRP-0197-06.mp3", "Ride of the Valkyries", "American Symphony Orchestra", 1921, "classical orchestra wagner loud"),
+ ("WilliamHReitz", "WilliamHReitz-DillPicklesRagXylophoneSolo.mp3", "Dill Pickles Rag", "William Reitz, xylophone", 1922, "ragtime funny fast happy xylophone"),
+ ("BensonOrchestraofChicago", "BensonOrchestraofChicago-AintWeGotFun.mp3", "Ain't We Got Fun", "Benson Orchestra of Chicago", 1921, "jazz dance happy party"),
+ ("CarusoHandel", "CarusoHandel-OmbraMaiFu.mp3", "Ombra mai fu", "Enrico Caruso", 1920, "opera classical voice handel slow singer"),
+ ("edison-51246_01_9173", "cusb_ed_51246_01_9173_0a.mp3", "The Jelly Roll Blues", "The Original Memphis Five", 1923, "jazz blues dance"),
+ ("FritzKreisler", "FritzKreisler-PoorButterfly.mp3", "Poor Butterfly", "Fritz Kreisler, violin", 1917, "violin slow love romantic classical"),
+ ("original-dixieland-jazz-band-tiger-rag-victor-18472-b", "Original Dixieland Jazz Band - Tiger Rag - Victor 18472-B.mp3", "Tiger Rag", "Original Dixieland Jazz Band", 1918, "jazz dance fast party"),
+ ("Whispering_137", "Whispering.mp3", "Whispering", "Paul Whiteman and his Orchestra", 1920, "dance love romantic slow"),
+ ("78_la-paloma-the-dove_vincent-lopez-and-his-hotel-pennsylvania-orchestra-yradier", "LA PALOMA (THE DOVE) - VINCENT LOPEZ AND HIS HOTEL PENNSYLVANIA ORCHESTRA.mp3", "La Paloma", "Vincent Lopez Orchestra", 1922, "spanish latin tango dance paloma"),
+ ("78_blue-danube-waltz_paramount-symphony-orchestra-strauss_gbia0404903a", "Blue Danube Waltz - Paramount Symphony Orchestra.mp3", "The Blue Danube", "Paramount Symphony Orchestra", 1917, "waltz classical orchestra strauss dance"),
+ ("78_beautiful-ohio_fritz-kreisler-mary-earl_gbia0010965a", "Beautiful Ohio - Fritz Kreisler - Mary Earl.mp3", "Beautiful Ohio", "Fritz Kreisler, violin", 1919, "violin slow love romantic waltz calm"),
+ ("78_caprice-viennois_fritz-kreisler-george-falkenstein-kreisler_gbia0295132a", "Caprice Viennois - Fritz Kreisler - George Falkenstein.mp3", "Caprice Viennois", "Fritz Kreisler, violin", 1910, "violin slow romantic classical"),
+ ("78_thais-meditation_mischa-elman-josef-bonime-massenet_gbia0290544a", "Thais - Meditation - Mischa Elman - Josef Bonime.mp3", "Meditation from Thais", "Mischa Elman, violin", 1919, "violin slow calm romantic classical sleep"),
+ ("78_till-we-meet-again_rudy-wiedoeft-george-hamilton-green-richard-a-whiting_gbia0334381b", "TILL WE MEET AGAIN - RUDY WIEDOEFT & GEORGE HAMILTON GREEN.mp3", "Till We Meet Again", "Rudy Wiedoeft and George Hamilton Green", 1919, "waltz slow love romantic saxophone xylophone"),
+ ("paramount-20001-a-dardanella", "Paramount 20001A - Dardanella - 3.0  CT 800N-16 EQ.mp3", "Dardanella", "Selvin's Novelty Orchestra", 1919, "dance happy party love"),
+ ("78_kiss-me-again_old-homestead-trio-victor-herbert_gbia0440194a", "Kiss Me Again - Old Homestead Trio - Victor Herbert.mp3", "Kiss Me Again", "Old Homestead Trio", 1920, "slow love romantic waltz calm"),
+ ("loc-jukebox-68570-linger-awhile", "jukebox-68570_linger-awhile.mp3", "Linger Awhile", "Paul Whiteman and his Orchestra", 1923, "jazz dance happy love"),
+ ("silent1912", "silent1912.mp3", "Silent Night", "Elizabeth Spencer and trio", 1912, "christmas"),
+]
+def sound(p): return np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", p, "-ac", "1", "-ar", "24000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
+def fetch(i, f):
+    p = f"{RAW}/{i[:60]}.mp3"
+    if not os.path.exists(p):
+        with urllib.request.urlopen(urllib.request.Request(f"https://archive.org/download/{i}/{urllib.parse.quote(f)}", headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r, open(p+".new", "wb") as o:
+            while b := r.read(65536): o.write(b)
+        os.replace(p+".new", p)
+    return p
+def check(x):
+    """-> (what is wrong, or "", the numbers). A record must be music from the first to the last second, not cut off, not only noise"""
+    n = 12000; L = np.sqrt((x[:len(x)//n*n].reshape(-1, n)**2).mean(1)) + 1e-6; dB = 20*np.log10(L); on = dB > np.percentile(dB, 90)-26; loud, soft = np.percentile(dB, 90), np.percentile(dB, 5); hole = max((len(m) for m in re.findall("0+", "".join("1" if o else "0" for o in on[4:-8]))), default=0)/2
+    F = np.abs(np.fft.rfft(x[:len(x)//4096*4096].reshape(-1, 4096)*np.hanning(4096), axis=1)); F = F[F.sum(1) > np.median(F.sum(1))*.3]; tone = float(np.median(F[:, 30:700].max(1)/F[:, 30:700].mean(1)))      # music has clear tones, noise has none
+    num = {"seconds": round(len(x)/24000), "loud": round(float(loud), 1), "range": round(float(loud-soft), 1), "hole": hole, "tone": round(tone, 1), "clipped": round(float((np.abs(x) > .995).mean())*100, 3)}
+    return "; ".join(w for w, bad in (("too short or too long", not 60 < num["seconds"] < 330), (f"{hole} s of silence in the middle", hole > 2.5), ("only noise", tone < 5), ("clipped", num["clipped"] > .5)) if bad), num
+if __name__ == "__main__":
+    os.makedirs(RAW, exist_ok=True); os.makedirs(LIB, exist_ok=True); J = f"{ROOT}/library/music.json"; old = {m["id"]: m for m in json.load(open(J, encoding="utf-8"))} if os.path.exists(J) else {}; new = []
+    def save(L): json.dump(L, open(J+".new", "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(J+".new", J)
+    for i, f, title, who, year, tags in RECORDS:
+        k = "m" + re.sub(r"[^a-z0-9]", "", title.lower())[:24]; assert year <= 1925
+        try: x = sound(fetch(i, f))
+        except OSError as e: print("NOT THERE", title, e, flush=True); old.get(k) and new.append(old[k]); continue
+        bad, num = check(x)
+        if bad: print("NO  ", title, bad, num, flush=True); continue
+        a = np.abs(x); q = np.nonzero(a > a.max()*.05)[0]; s, e = max(0, q[0]/24000-.15), min(len(x)/24000, q[-1]/24000+.4)      # without the quiet groove before and after
+        if not os.path.exists(f"{LIB}/{k}.ogg"):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s:.2f}", "-to", f"{e:.2f}", "-i", fetch(i, f), "-ac", "1", "-ar", "48000", "-af", f"highpass=f=70,loudnorm=I=-20:TP=-2:LRA=9,afade=t=in:d=0.25,afade=t=out:st={e-s-1.2:.2f}:d=1.2", "-ar", "48000", "-c:a", "libopus", "-b:a", "72k", "-f", "ogg", f"{LIB}/{k}.new"], check=True); os.replace(f"{LIB}/{k}.new", f"{LIB}/{k}.ogg")
+        new.append({**{x: True for x in ("bad", "good") if old.get(k, {}).get(x)}, "id": k, "title": title, "who": who, "year": year, "tags": tags, "dur": round(e-s, 1), "source": f"https://archive.org/details/{i}", "licence": f"recorded in {year}: free in the USA (sound recordings up to 1925)"}); print("good", title, num, flush=True); save(new + [m for k, m in old.items() if k not in {x["id"] for x in new}])      # he can play the first ones at once
+    save(new); print(len(new), "of", len(RECORDS), "records are ready", flush=True)

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c3a3d">
+<title>Talk to Static</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='7' width='28' height='19' rx='4' fill='%23f6b90a'/><circle cx='21' cy='16.500' r='6.500' fill='%23171512'/><path d='M7 12v9M10.500 12v9M14 12v9' stroke='%23171512' stroke-width='1.800'/></svg>">
+<link rel="preload" href="fonts/dial.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="radio.js"><link rel="modulepreload" href="room.js">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="room" aria-hidden="true">
+  <div class="back"><i class="at-day"></i><i class="at-clouds"></i><i class="at-lamp"></i><i class="at-evening"></i><i class="at-night"></i><i class="shadows"></i><i class="warmth"></i></div>
+  <div class="top"><i class="dusk"></i><i class="warmth"></i></div>
+  <canvas id="air"></canvas>
+</div>
+<nav class="corner" aria-label="More about Static"><button id="trailer" type="button" title="Watch the trailer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.8v12.4a.6.6 0 0 0 .9.5l10-6.2a.6.6 0 0 0 0-1l-10-6.2a.6.6 0 0 0-.9.5z"/></svg><span>Trailer</span></button><button id="github" type="button" title="Static on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></button></nav>
+<main>
+  <div class="wall">
+    <p class="line" id="line" aria-live="polite">Say hello.</p>
+    <p class="hint" id="hint"><span class="about">Real voices from old radio shows.</span>Hold the big knob<span class="keys">, or the space bar,</span> and talk.</p>
+    <p class="hint" id="fix" hidden>Not right? Correct it on the paper, or say it again.</p>
+  </div>
+  <div class="radio" data-state="idle">
+    <picture><source media="(max-width: 700px) and (max-aspect-ratio: 1/1)" srcset="img/upright.webp"><img class="mirror" src="img/body.webp" alt="" draggable="false" aria-hidden="true"></picture>
+    <picture><source media="(max-width: 700px) and (max-aspect-ratio: 1/1)" srcset="img/upright.webp"><img class="body" src="img/body.webp" alt="" draggable="false"></picture>
+    <span class="dusk"></span>
+    <img class="badge" src="img/badge.webp" alt="Static" draggable="false">
+    <i class="screw" style="--x: 6.1; --y: 6.9; --a: 38deg"></i><i class="screw" style="--x: 93.9; --y: 6.9; --a: -21deg"></i><i class="screw" style="--x: 6.1; --y: 40.3; --a: -64deg"></i><i class="screw" style="--x: 93.9; --y: 40.3; --a: 12deg"></i>
+    <div class="row">
+      <div class="dialer extra"><span class="turn"><svg class="ticks" viewBox="0 0 100 100" aria-hidden="true"><path d="M18.5 81.5L14.6 85.4M7.7 63.8L4.0 65.0M6.0 43.0L2.2 42.4M14.0 23.8L10.8 21.6M29.8 10.4L28.0 6.9M50.0 5.5L50.0 0.0M70.2 10.4L72.0 6.9M86.0 23.8L89.2 21.6M94.0 43.0L97.8 42.4M92.3 63.8L96.0 65.0M81.5 81.5L85.4 85.4"/></svg><i class="grip"></i><i class="grip"></i><i class="cap"></i><b class="mark"></b><input type="range" id="volume" min="0" max="100" value="75" aria-label="Volume"></span>Volume</div>
+      <div class="station extra"><div class="window"><span id="show">Off air</span></div>Station</div>
+      <div class="pair">
+        <div class="switch hands"><span class="slot"><input type="checkbox" id="free" aria-label="Hands-free"><i></i></span>Hands-free</div>
+        <div class="switch talks"><span class="slot"><input type="checkbox" id="more" aria-label="Talks more"><i></i></span>Talks more</div>
+      </div>
+    </div>
+    <div class="fresh"><button id="reset" type="button" title="Start over: Static forgets this talk" aria-label="Reset. Start over, Static forgets this talk"></button>Reset</div>
+    <div class="tuner">
+      <span class="lamp"></span>
+      <svg id="plate" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
+      <i class="needle shade" id="shade"></i><i class="needle" id="needle"></i>
+      <span class="eye"><canvas id="eye" aria-hidden="true"></canvas></span>
+      <span class="glass"></span>
+      <button id="talk" aria-label="Hold to talk"><i class="rim" id="rim"></i><i class="cap"></i><span id="word">Hold to talk</span></button>
+    </div>
+  </div>
+  <section class="paper">
+    <p id="notice" role="status" hidden></p>
+    <ol class="log" id="log" aria-label="Conversation"></ol>
+    <p class="try" id="try"></p>
+    <div class="bar"><form class="type" id="type" autocomplete="off"><input id="text" placeholder="Or write here" maxlength="400" aria-label="Write to Static"><button>Send</button></form><span class="links"><button id="ask" type="button">How it works</button><button id="open" type="button">Set up</button></span></div>
+    <footer id="info"></footer>
+  </section>
+</main>
+
+<dialog id="setup" aria-labelledby="setuphead" tabindex="-1">
+  <h2 id="setuphead">Set up</h2>
+  <div class="halves">
+  <div>
+  <div class="own">
+  <h3 id="keyhead">Give Static a smarter brain</h3>
+  <p id="keytext">Make a free Gemini key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> and paste it here. It stays on this computer.</p>
+  <form id="keyform" autocomplete="off"><input id="key" type="password" placeholder="Gemini key" aria-label="Gemini key"><button>Save</button></form>
+  <h3>Which brain</h3>
+  <div class="pick"><select id="model" aria-label="Model"></select><select id="effort" aria-label="Effort"></select></div>
+  <p id="about"></p>
+  </div>
+  <h3>Static's ears</h3>
+  <div class="pick one"><select id="ears" aria-label="Ears"><option value="chrome">Chrome (your voice goes to Google)</option><option value="laptop">This laptop (private, bit slower)</option></select></div>
+  </div>
+  <div>
+  <div class="own">
+  <h3>Family link</h3>
+  <p id="famtext">The people you send this link to can talk to Static on their own phone.</p>
+  <div class="fam"><input id="famlink" readonly hidden aria-label="Family link"><button id="famcopy" type="button" hidden>Copy</button><button id="famon" type="button">Turn on</button></div>
+  </div>
+  <h3><label for="after">After you talk</label></h3>
+  <div class="pick one"><select id="after"><option value="soon">Show my words, send after 3 seconds</option><option value="wait">Show my words, wait until I press Send</option><option value="now">Send at once</option></select></div>
+  <h3><label for="noise">Radio noise between the clips</label></h3>
+  <div class="slide"><span>Soft</span><input type="range" id="noise" min="0" max="100" value="50"><span>Strong</span></div>
+  </div>
+  </div>
+  <p id="msg" role="status"></p>
+  <button id="close" type="button">Close</button>
+</dialog>
+<dialog id="film" aria-label="The trailer" tabindex="-1"><video controls playsinline preload="none" src="trailer.mp4"></video><button id="cut" type="button">Close</button></dialog>
+<dialog id="how" aria-labelledby="howhead" tabindex="-1">
+  <h2 id="howhead">How it works</h2>
+  <p>Static is a DJ with real clips from old radio shows. No voice is copied.</p>
+  <h3>Before you talk</h3>
+  <ol class="steps">
+    <li><svg viewBox="0 0 200 130" aria-hidden="true">
+      <circle class="spot" cx="84" cy="66" r="52"/><circle cx="80" cy="62" r="52"/><circle cx="80" cy="62" r="7"/><circle class="p" cx="80" cy="32" r="13"/><circle class="p" cx="54" cy="77" r="13"/><circle class="p" cx="106" cy="77" r="13"/><path d="M80 114H196M80 122H196" /><path class="thin" d="M126 114v8M140 114v8M154 114v8M168 114v8M182 114v8"/></svg>Old radio shows</li>
+    <li><svg viewBox="0 0 200 130" aria-hidden="true">
+      <path class="spot" d="M8 34h84v34H8zM116 30h66v34h-66z"/><path d="M4 30h84v34H4M112 26h66v34h-66z"/><path d="M14 43v8M23 38v18M32 34v26M41 41v12M50 36v22M59 42v10M68 37v20M77 43v8M122 38v10M131 33v20M140 29v28M149 35v16M158 31v24M167 39v8"/>
+      <g class="cut"><path d="M89 14l14 74M111 14L97 88"/><circle cx="87" cy="102" r="13"/><circle cx="113" cy="102" r="13"/></g><circle class="dot" cx="100" cy="72" r="2.500"/></svg>Cut into short clips</li>
+    <li><svg viewBox="0 0 200 130" aria-hidden="true">
+      <path class="spot" d="M34 44C36 10 92 8 95 50c1 26-19 32-24 50-4 18-29 20-34 2z"/><path d="M29 47C28 6 88 4 91 46c1 26-19 32-24 50-4 18-27 20-33 2"/><path d="M44 50c0-24 31-24 31-2 0 15-16 14-17 30"/>
+      <g transform="translate(126 2)"><rect class="spot" x="4" y="4" width="38" height="50"/><rect width="38" height="50" rx="2"/><path d="M8 21v8M14 16v18M20 11v28M26 17v16M31 21v8"/><path class="bold" d="M47 27l7 8 13-20"/></g>
+      <g class="out" transform="translate(130 70) rotate(9 19 25)"><rect width="38" height="50" rx="2"/><path d="M8 23v4M14 21v8M20 23v4M26 20v10M31 23v4"/></g><path class="bold red" d="M178 92l14 15M192 92l-14 15"/></svg>Only clear ones pass</li>
+    <li><svg viewBox="0 0 200 130" aria-hidden="true">
+      <g id="cards"><path class="y" d="M36 34h36v60H36z"/><path class="y" d="M50 26h36v60H50z"/><path class="y" d="M66 36h36v60H66z"/><path class="y" d="M80 24h36v60H80z"/><path class="y" d="M98 33h36v60H98z"/><path class="y" d="M112 27h36v60h-36z"/><path class="y" d="M128 35h36v60h-36z"/></g>
+      <g id="box"><path fill="#d8c89f" d="M28 66h144v24H28zM28 97h144v24H28z"/><path fill="#d8c89f" d="M28 60h12v66H28zM160 60h12v66h-12z"/><path stroke-width="1.2" d="M52 74h40M108 82h34M58 106h30M104 112h42"/><path stroke-width="4" d="M34 78v0M34 109v0M166 78v0M166 109v0"/></g></svg>Static's crate<small id="crate"></small></li>
+  </ol>
+  <h3 class="fold">When you talk</h3>
+  <ol class="steps">
+    <li><div class="pic"><q class="bubble">How do I find the truth?</q></div>You talk</li>
+    <li><svg viewBox="0 0 200 130" aria-hidden="true">
+      <path class="p" d="M36 34h36v60H36zM128 35h36v60h-36z"/><path class="y pick" d="M52 4h36v80H52z"/><path class="pick thin" d="M61 14v8M67 9v18M73 12v12M79 15v6"/><path class="p" d="M66 36h36v60H66zM98 33h36v60H98z"/><path class="y pick two" d="M112 0h36v84h-36z"/><path class="pick two thin" d="M121 9v10M127 12v4M133 5v18M139 10v8"/><path class="p" d="M82 38h36v60H82z"/><use href="#box"/></svg>Picks what fits</li>
+    <li class="mix"><div class="pic"><q class="card">A long, tough <i>trail</i>.<cite>Jack Benny</cite></q><svg viewBox="0 0 44 40" aria-hidden="true"><path class="red" d="M2 20l4-6 4 14 5-22 5 27 5-24 5 18 4-11 4 4h4"/></svg><q class="cuts"><b>Follow</b> <b>the</b> <b>trail,</b> <b>my friend.</b></q></div>Old lines, and new ones cut from words</li>
+  </ol>
+  <p class="teach"><span>You teach Static, on the paper:</span><span><svg viewBox="0 0 30 30" aria-hidden="true"><path class="bold green" d="M4 16l8 9 14-21"/></svg>more of this</span><span><svg viewBox="0 0 30 30" aria-hidden="true"><path class="bold red" d="M6 6l18 18M24 6L6 24"/></svg>never again</span></p>
+  <button id="gotit" type="button">Close</button>
+</dialog>
+
+<script type="module" src="app.js"></script>
+<script type="module" src="room.js"></script>
+</body>
+</html>

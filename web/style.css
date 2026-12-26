@@ -156,7 +156,7 @@ dialog:focus-visible { outline: none; }
 .unfolding { overflow: visible; background: none; box-shadow: none; } .unfolding > :not(.folded) { visibility: hidden; }
 .folded { position: absolute; inset: 0; perspective: 1700px; perspective-origin: 50% 40%; } .leaf, .page, .face, .rear, .dark { position: absolute; } .leaf { transform-style: preserve-3d; } .face, .rear, .dark { inset: 0; } .face { overflow: hidden; box-shadow: 4px 9px 26px #0008; } .face, .rear { border-radius: 3px; backface-visibility: hidden; }
 .page, .rear { background: linear-gradient(118deg, #fff6 0, #fff0 34%, #6b3a001f 100%), url(img/paper.webp) 0 0/512px; } .rear { transform: rotateY(180deg); box-shadow: inset 0 0 60px #6b3a0026, 4px 9px 26px #0008; } .rear.down { transform: rotateX(180deg); } .dark { background: #2a1707; }
-.folded path.pick { animation: none !important; transform: translateY(32px); }
+.folded path.pick { animation: none !important; transform: translateY(32px); } .folded.shutting path.pick { transform: none; }
 dialog::backdrop { background: #06191dcc; }
 dialog h2, dialog h3 { font-family: Dial, sans-serif; font-weight: 600; } dialog h2 { font-size: 30px; line-height: 1.1; } dialog h3 { margin: 20px 0 4px; font-size: 18px; } dialog p { margin-bottom: 12px; } dialog a { color: #0f5b66; }
 .pick { display: grid; grid-template-columns: 1fr 1.15fr; gap: 8px; margin: 6px 0; } .pick.one { grid-template-columns: 1fr; }

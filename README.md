@@ -28,11 +28,10 @@
 ```bash
 git clone https://github.com/marceloflix/Talk-To-Static
 cd Talk-To-Static
-pip install numpy
 python3 server.py
 ```
 
-Then open **http://localhost:8765** and hold the big knob.
+All you need is Python. Then open **http://localhost:8765** and hold the big knob.
 
 > [!NOTE]
 > **The clips are not in here.** Without them, Static is a very handsome, very quiet radio. So feed it:

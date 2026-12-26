@@ -14,7 +14,8 @@ MODELS = {
     "gemini-helium": {"name": "Helium", "about": "The smartest of the three. Free for 20 questions a day, then Flash-Lite takes over", "effort": ["minimal", "low", "medium", "high", "xhigh"]},
 }
 OFFLINE = "offline"
-MODELS[OFFLINE] = {"name": "Offline", "about": "Runs on this laptop, works without internet, less clever", "effort": ["minimal"]}
+MODELS[OFFLINE] = {"name": "Offline", "about": "Runs on this laptop, works without internet, less clever", "effort": list(local_brain.BRAINS)}      # here the second choice is not how long he thinks, but who thinks: Qwen or Gemma
+SMALLS = {"qwen": "Qwen", "gemma": "Gemma"}
 DEFAULT = "gemini-3.5-flash-lite"
 HEAD = {"minimal": 3.5, "low": 5, "medium": 9, "high": 16, "xhigh": 30}        # seconds before a second model starts as well
 PATIENCE = {"minimal": 8, "low": 12, "medium": 20, "high": 35, "xhigh": 60}       # seconds he may think
@@ -103,6 +104,7 @@ SAME = ["How about you?", "And you?"]                     # after a question abo
 START = ["Where are you from?", "What do you do for a living?", "Are you married?", "Did you sleep well?", "Have you had your dinner?", "What are you doing tonight?", "What's on your mind?", "Are you in love?", "Well, what do you like?", "You want to hear some music?", "What do you think?", "Where were you born?",
          "How old are you?", "What kind of a car are you driving?", "Do you have time for a cup of coffee?", "How was your day?", "What did you do today?", "What are you going to do tomorrow?", "Do you like to dance?", "Can you keep a secret?", "Do you believe in luck?", "What makes you happy?", "Do you like the movies?", "Do you like your job?", "Have you any children?", "What would you do with a million dollars?"]
 GENTLE = ["Are you all right?", "What happened?", "How do you feel?", "What's on your mind?"]
+TOLD = re.compile(r"(?i)\b(i|i'm|i've|i'll|my|we|we're|our)\b")      # something about the person
 SILENCE = "(The person says nothing. It is quiet. Say something yourself, so that the talk goes on.)"
 
 # ---------- his memory for what he said: a big library is only fun when he uses it ----------
@@ -127,7 +129,7 @@ REACT = {
   ["I met a famous actor", "I saw a strange light in the sky", "I ate a whole cake", "My neighbor has a snake", "I jumped out of a plane", "I have been awake for two days", "I'm moving to Japan", "I have seven brothers", "I swam with sharks", "I can speak four languages", "There is a monkey in my garden", "I used to live on a boat", "I quit my job", "We danced until morning"]),
  "": ([], ["I think so too", "I want a coffee", "Let's talk about music", "My name is Peter", "I'm at home", "I like pizza", "You are stupid", "Stop talking", "I love you", "I don't know", "Yes please", "I'm going to the store", "Maybe later", "I don't understand you", "You are funny", "Let's play a game", "I'm just sitting here", "I have to go now", "That was a stupid answer", "I like you", "One two three", "Never mind", "You're right", "I need more time", "Turn it up", "I want to be rich", "Thank you", "I'm sorry", "I will do it tomorrow", "I work in an office", "I have a dog", "I missed you", "I called my mother", "I need a break", "I just had lunch"])}
 HEAVY = re.compile(r"\b(accident|divorc\w*|left me|breaking up|broke up|fired|funeral|hospital|cancer|surgery|operation|pregnan\w*|police|arrested|fight|fought|lied|cheat\w*|hate|god|war|doctor|pain\w*|angry|stress\w*|tired of|nobody|no one|my life)\b", re.I)      # too big for a quick "oh, dear": there he listens first
-def blank(): return {"history": [], "calm": 1, "sad": False, "more": False, "quiet": 1, "asked": [], "asks": [], "meant": [], "guest": False}      # one talk. calm: replies since the last fumble, quiet: since the last question
+def blank(): return {"history": [], "calm": 1, "sad": False, "more": False, "quiet": 1, "asked": [], "asks": [], "meant": [], "told": [], "guest": False}      # one talk. told: what the person said about themselves in the part that he can not see any more (compact). calm: replies since the last fumble, quiet: since the last question
 LIKED = .03           # a line you liked (the ✓) wins from one that fits as well, but not from one that fits better, and not from "he just said it"
 def core(text): w = plain(text); return " ".join([x for x in w if x not in FILL] or w)      # "Oh, I'm so sorry, dear" and "I'm sorry" are the same phrase
 ASKS = lambda t: t.rstrip().endswith("?") and len(plain(t)) > 2      # a real question. "Really?" is only a reaction
@@ -183,13 +185,19 @@ def settings():
         try: d = json.load(open(SETTINGS))
         except ValueError: pass
     m = d.get("model") if d.get("model") in MODELS else DEFAULT; e = d.get("effort")
-    return {"model": m, "effort": e if e in MODELS[m]["effort"] else MODELS[m]["effort"][0]}
+    here = local_brain.names() or MODELS[OFFLINE]["effort"]; small = d.get("small") if d.get("small") in here else here[0]      # Qwen or Gemma, also when Gemini is the brain and the laptop only helps out
+    return {"model": m, "effort": small if m == OFFLINE else e if e in MODELS[m]["effort"] else MODELS[m]["effort"][0], "small": small}
 
 
 def save_settings(model, effort):
     if model not in MODELS: raise ValueError("I don't know that model.")
-    d = {"model": model, "effort": effort if effort in MODELS[model]["effort"] else MODELS[model]["effort"][0]}
-    json.dump(d, open(SETTINGS, "w")); return d
+    if model == OFFLINE and effort in local_brain.BRAINS and effort not in local_brain.names(): raise ValueError("This brain is not on this computer yet.")
+    small = effort if model == OFFLINE and effort in MODELS[OFFLINE]["effort"] else settings()["small"]
+    d = {"model": model, "effort": small if model == OFFLINE else effort if effort in MODELS[model]["effort"] else MODELS[model]["effort"][0], "small": small}
+    json.dump(d, open(SETTINGS, "w")); local_brain.use(small); return d
+
+
+local_brain.use(settings()["small"])
 
 
 # somebody starts, stops and starts again: "I Oh, just a minute", "You You look tired"
@@ -549,9 +557,22 @@ class Brain:
         odd = [i for i in self.closest(text, 9) if i not in [p["id"] for p in play]][4:] if fumble else []
         return [{"id": self.rng.choice(odd), "how": "drift"}, *play] if odd else play
 
-    def turns(self, text, most=6):
+    def compact(self):
+        """The offline brain sees the whole talk, until there is no more room for it. Then the older two thirds go, all at once: as long as the start of the talk stays the same he does not read it again (he is slow, 180 pieces a second). What the person told about themselves stays (told). Reset empties everything"""
+        size = lambda L: sum(map(local_brain.size, L)); H = self.history
+        if size(H) <= local_brain.ROOM: return
+        n = next(n for n in range(2, len(H)+2, 2) if size(H[n:]) <= local_brain.ROOM/3); said = [h[8:] for h in H[:n] if h.startswith("Person: ")]
+        self.told = list(dict.fromkeys(self.told + [t for t in said if TOLD.search(t) and "?" not in t and 2 < len(t.split()) < 16]))[-12:]; self.history = H[n:]; self.late = True
+
+    def small(self, text, asking=False):
+        """Everything the offline brain reads before he answers. What changes every time stands at the end"""
+        told = " The person told you earlier: " + " ".join(t.rstrip(".!") + "." for t in self.told) if self.told else ""
+        H = [{"role": "system", "content": SMALL.replace("%s No names", "No names") % ("2 or 3 short sentences" if self.more else "1 or 2 short sentences") + told}, *self.turns(text, len(self.history))]
+        H[-1]["content"] += f"\n\n({LAST[bool(asking)]})"; return H
+
+    def turns(self, text, most):
         """The talk the way a small brain knows it best: turn by turn, without the wrong stations"""
-        L = [h.split(": ", 1) for h in self.history[-most:]]; return [{"role": "user" if who == "Person" else "assistant", "content": re.sub(r"[^/]*\(slipped away\)(?: / )?", "", t).replace(" / ", " ").strip() or "..."} for who, t in L] + [{"role": "user", "content": text}]
+        L = [h.split(": ", 1) for h in self.history[-most:] if most]; return [{"role": "user" if who == "Person" else "assistant", "content": re.sub(r"[^/]*\(slipped away\)(?: / )?", "", t).replace(" / ", " ").strip() or "..."} for who, t in L] + [{"role": "user", "content": text}]
 
     def sayable(self, drafts, most):
         """Which of these answers can Static really say? -> {the words he says: what he plays}. A sentence is a real old line that says the same, or his own out of small pieces"""
@@ -577,7 +598,7 @@ class Brain:
     def think_new(self, text, fumble, asking=False, k=None):
         """The new way, for both brains: he writes several short answers, the ones his clips can say stay, and he picks the best. k: the key, then Gemini writes and picks; without it the offline brain on this laptop"""
         most = 3 if self.more else 2; asking = asking and text != SILENCE; go = time.time(); self.used = self.setting()["model"] if k else OFFLINE
-        H = [{"role": "system", "content": SMALL % ("2 or 3 short sentences" if self.more else "1 or 2 short sentences", LAST[bool(asking)])}, *self.turns(text, 10 if k else 6)]; talk = "\n".join(("Person: " if m["role"] == "user" else "You: ") + m["content"] for m in H[1:])
+        H = [{"role": "system", "content": SMALL % ("2 or 3 short sentences" if self.more else "1 or 2 short sentences", LAST[bool(asking)])}, *self.turns(text, 10)] if k else self.small(text, asking); talk = "\n".join(("Person: " if m["role"] == "user" else "You: ") + m["content"] for m in H[1:])
         if k:
             try: A = [a for a in self.ask(H[0]["content"], WRITE % talk, k, WRITES, True, 5)["answers"] if a.strip()][:14] or ["..."]
             except Exception as e:                       # nobody is free to write: a line that somebody described as the answer to exactly this
@@ -628,7 +649,7 @@ class Brain:
 
     def fresh(self):
         """A new start: he forgets the whole talk"""
-        self.busy, self.used, self.eager = {}, DEFAULT, 1; self.__dict__.update(blank())
+        self.busy, self.used, self.eager, self.late = {}, DEFAULT, 1, False; self.__dict__.update(blank())      # late: the offline brain has to read the shorter talk again
 
     def setting(self): return {"model": "gemini-3.5-flash-lite", "effort": "minimal"} if self.guest else settings()      # guests never use up the owner's few questions for the bigger models
 
@@ -659,7 +680,7 @@ class Brain:
             try:
                 if not offline and not local_brain.start(max(.1, 6.5-time.time()+t)):         # it is still waking up, that is for the next question: say the closest line now
                     play = self.tidy(self.nearest([[text]], text, fumble), fumble); brain = "simple"; raise InterruptedError
-                play, mood, meaning = self.think_new(text, fumble and self.rng.random() < .3, asking); play = self.go_on(self.tidy(play, fumble, 2)); brain = "Offline"
+                play, mood, meaning = self.think_new(text, fumble and self.rng.random() < .3, asking); play = self.go_on(self.tidy(play, fumble, 2)); brain = f"Offline, {SMALLS[settings().get('small', 'qwen')]}"
             except InterruptedError: pass
             except Exception as e:
                 note = note or f"The offline brain had a problem ({type(e).__name__})."
@@ -673,8 +694,7 @@ class Brain:
         else: self.quiet += 1
         self.remember(play)
         self.history += ["Person: (says nothing)" if silent else f"Person: {text}", "You played: " + " / ".join(said(p) + (" (slipped away)" if p["how"] == "drift" else "") for p in play)]
-        self.history = self.history[-20:]
-        keep = ("id", "text", "dur", "voice", "words", "show", "episode", "verified"); small = lambda c: {x: c.get(x) for x in keep}
+        self.compact(); keep = ("id", "text", "dur", "voice", "words", "show", "episode", "verified"); small = lambda c: {x: c.get(x) for x in keep}
         return {"play": [{"id": 0, "how": "build", "text": p["say"], "show": "Glued together", "episode": ", ".join(dict.fromkeys(c["show"] for c in p["parts"])), "parts": [small(c) for c in p["parts"]]} if p["how"] == "build"
                          else {**small(self.clips[p["id"]]), "how": p["how"]} for p in play],
                 "mood": mood, "meaning": meaning, "brain": brain, "note": note, "took": round(time.time() - t, 2)}
@@ -682,7 +702,7 @@ class Brain:
     def obey(self, text, do, L, t):
         """A simple order ("louder", "stop the music"): the page does it, he answers with one real line. No brain, no waiting"""
         i = next(iter(sorted((i for i, c in self.clips.items() if c["text"] in L), key=lambda i: (-self.ago(i), self.rng.random()))), None); play = [{**{x: self.clips[i].get(x) for x in ("id", "text", "dur", "voice", "words", "show", "episode", "verified")}, "how": "full"}] if i else []
-        self.quiet += 1; self.remember([{"id": i, "how": "full"}] if i else []); self.history = (self.history + [f"Person: {text}", "You played: " + " / ".join(p["text"] for p in play)])[-20:]
+        self.quiet += 1; self.remember([{"id": i, "how": "full"}] if i else []); self.history = (self.history + [f"Person: {text}", "You played: " + " / ".join(p["text"] for p in play)]); self.compact()
         return {"play": play, "do": do, "mood": "happy", "meaning": "order", "brain": "order", "note": "", "took": round(time.time() - t, 2)}
 
     def music(self, text, t):
@@ -691,7 +711,7 @@ class Brain:
         m = self.records.pick(text, lambda i: self.n - self.when.get(i, -10**6 - self.rng.random()*1000)); self.when[m["id"]] = self.n; self.said.append(m["id"]); one, two = say(records.BEFORE), say(records.AFTER)
         clip = lambda i: {**{x: self.clips[i].get(x) for x in ("id", "text", "dur", "voice", "words", "show", "episode", "verified")}, "how": "full"}; play = [clip(one)] if one else []
         self.calm += 1; self.quiet += 1; self.remember([{"id": i, "how": "full"} for i in (one, two) if i])
-        self.history = (self.history + [f"Person: {text}", "You played: " + " / ".join([p["text"] for p in play] + [f"(the record {m['title']} by {m['who']}, {m['year']})"])])[-20:]
+        self.history = (self.history + [f"Person: {text}", "You played: " + " / ".join([p["text"] for p in play] + [f"(the record {m['title']} by {m['who']}, {m['year']})"])]); self.compact()
         return {"play": play, "music": {**m, "after": clip(two) if two else None}, "mood": "happy", "meaning": "music", "brain": "record", "note": "", "took": round(time.time() - t, 2)}
 
     def next_record(self, text, had):

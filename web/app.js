@@ -244,21 +244,44 @@ turnable("volume", 75, v => { radio.volume = v; });
 free.checked = localStorage.free === "1"; free.onchange = () => { localStorage.free = free.checked ? "1" : "0"; if (!free.checked) guard?.(); else if (radio?.disc) doorman(turn); };      // off is off: also the microphone that listens through the music
 $("#more").checked = localStorage.talks !== "0"; $("#more").onchange = e => { localStorage.talks = e.target.checked ? "1" : "0"; };
 async function info(note) {
-  const s = await fetch("/api/status").then(r => r.json()); if (s.guest) guest(s); faint = s.faint?.[0] ? s.faint : []; $("#info").textContent = note || `${s.clips} clips${s.words ? ` and ${s.words} words` : ""}${s.verified ? ` · ${s.verified} checked` : " · not checked yet"} · ${s.guest ? "you are Static's guest" : s.key || s.model === "offline" ? s.models[s.model].name : s.models.offline ? "Offline" : "simple brain"}`;
+  const s = await fetch("/api/status").then(r => r.json()); if (s.guest) guest(s); faint = s.faint?.[0] ? s.faint : []; $("#info").textContent = note || `${s.clips} clips${s.words ? ` and ${s.words} words` : ""}${s.verified ? ` · ${s.verified} checked` : " · not checked yet"} · ${s.guest ? "you are Static's guest" : s.key || s.model === "offline" ? s.models[s.model].name + (s.model === "offline" ? ", " + EFFORT[s.effort] : "") : Object.values(s.brains).includes(0) ? "Offline" : "simple brain"}`;
   const n = x => x.toLocaleString("en-US"); $("#crate").textContent = `${n(s.clips)} clips, ${n(s.words)} words`; offline = s.ears; $("#ears").disabled = !s.ears; if (s.guest) return s;
-  if (document.activeElement !== $("#model") && document.activeElement !== $("#effort")) brains(s);
+  if (document.activeElement !== $("#model") && document.activeElement !== $("#effort") && $("#get").hidden) brains(s); if (s.get.name && !fetching) coming();
   if (s.key) { $("#keyhead").textContent = "Gemini key"; $("#keytext").textContent = "Your key is saved on this computer. Paste a new one only if you want to change it."; } return s;
 }
 const chrome = /Chrome\//.test(navigator.userAgent) && (navigator.userAgentData?.brands || []).some(b => /Google Chrome|Microsoft Edge/.test(b.brand));      // other browsers have weak ears of their own, or want to download some first: there the laptop listens
 if (!chrome) $("#ears").options[0].text = "The browser (may need a download)";
 $("#ears").value = localStorage.ears || (chrome ? "chrome" : "laptop"); const warm = () => { if ($("#ears").value === "laptop") fetch("/api/warm/ears", { method: "POST" }).catch(() => {}); }; warm();
 $("#ears").onchange = e => { localStorage.ears = e.target.value; warm(); };
-const EFFORT = { minimal: "Minimal, fastest", low: "Low", medium: "Medium", high: "High", xhigh: "Very high, slowest" };
-function brains(s) {
-  $("#model").replaceChildren(...Object.entries(s.models).map(([id, m]) => new Option(m.name, id, false, id === s.model)));
-  $("#effort").replaceChildren(...s.models[s.model].effort.map(e => new Option(EFFORT[e], e, false, e === s.effort))); $("#about").textContent = s.models[s.model].about + (s.model === "offline" ? "." : ". Higher effort means a longer wait."); $("#model").disabled = !s.key && !s.models.offline; $("#effort").disabled = $("#model").disabled || s.model === "offline";
+const EFFORT = { qwen: "Qwen 3.5", gemma: "Gemma 4", minimal: "Minimal, fastest", low: "Low", medium: "Medium", high: "High", xhigh: "Very high, slowest" };
+let known, fetching = false;                                                // what the server said last; is an offline brain on its way?
+function brains(s, pick = s.get.name ? { model: "offline", effort: s.get.name } : s) {
+  const m = s.models[pick.model], off = pick.model === "offline"; known = s;
+  $("#model").replaceChildren(...Object.entries(s.models).map(([id, m]) => new Option(m.name, id, false, id === pick.model)));
+  $("#effort").replaceChildren(...m.effort.map(e => new Option(EFFORT[e], e, false, e === pick.effort))); $("#effort").disabled = m.effort.length < 2; $("#effort").setAttribute("aria-label", off ? "Which offline brain" : "Effort");
+  const name = $("#effort").value, gb = off ? s.brains[name] : 0, now = off && s.get.name === name, b = $("#get"); b.hidden = !gb && !now; b.textContent = now ? "Stop" : "Download";
+  $("#about").textContent = now ? s.get.part < 100 ? `${EFFORT[name]} is coming: ${s.get.part}% of ${s.get.gb}\u00a0GB.` : `${EFFORT[name]} is nearly ready…` : gb ? `Not on this computer yet. ${gb}\u00a0GB, only once.` : gb === null ? "There is no offline brain for this kind of computer." : m.about + (off ? "." : ". Higher effort means a longer wait.");
 }
-$("#model").onchange = $("#effort").onchange = async () => { try { const s = await post("/api/settings", { model: $("#model").value, effort: $("#effort").value }); brains(s); info(); wake(); } catch (x) { $("#msg").textContent = x.message; } };
+$("#model").onchange = $("#effort").onchange = async () => {
+  const model = $("#model").value; let effort = $("#effort").value; $("#msg").textContent = ""; if (model === "offline" && !(effort in known.brains)) effort = known.small;
+  if (model === "offline" && known.brains[effort] !== 0) return brains(known, { model, effort });      // first the Download button, Static keeps the brain that works
+  try { const s = await post("/api/settings", { model, effort }); brains(s, s); info(); wake(); } catch (x) { $("#msg").textContent = x.message; } };
+async function coming() {                                                  // an offline brain is on its way: how far is it?
+  fetching = true; let name;
+  try { for (;;) { const g = await fetch("/api/brain").then(r => r.json()); known.get = g; if (!g.name) { const s = await fetch("/api/status").then(r => r.json()); brains(s, g.error || s.brains[name] ? { model: "offline", effort: name } : s); $("#msg").textContent = g.error || (s.brains[name] === 0 ? `${EFFORT[name]} is ready. Static thinks without the internet now.` : ""); break; }
+    name = g.name; if ($("#effort").value === name) brains(known); await new Promise(r => setTimeout(r, 1000)); } } catch (x) { $("#msg").textContent = x.message; } fetching = false; info(); }
+$("#get").onclick = async () => { const name = $("#effort").value; $("#msg").textContent = ""; try { known.get = await post("/api/brain", known.get.name === name ? { stop: true } : { get: name }); if (!fetching) coming(); } catch (x) { $("#msg").textContent = x.message; } };
+$("#setup").addEventListener("close", () => { if (known) brains(known); });      // a brain you only looked at is not the one that answers
+const SOUND = /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac|wma|mp4|webm)$/i;
+async function feeding(was) {                                              // new recordings: a folder goes in, checked clips come out (feed.py)
+  try { const s = await fetch("/api/feed").then(r => r.json()); $("#feedtext").textContent = s.line || "A folder of old shows. Only clear lines stay."; $("#feed").textContent = s.on ? "Stop" : "Choose"; if (s.on) setTimeout(feeding, 2000, true); else if (was) setTimeout(info, 12000); } catch { }
+}
+$("#feed").onclick = async () => { if ($("#feed").textContent !== "Stop") return $("#folder").click(); try { await post("/api/feed", {}); feeding(); } catch { } };
+$("#folder").onchange = async e => {
+  const all = [...e.target.files].filter(f => SOUND.test(f.name)); e.target.value = ""; if (!all.length) { $("#feedtext").textContent = "There are no recordings in this folder."; return; } $("#feed").disabled = true;
+  try { for (const [n, f] of all.entries()) { $("#feedtext").textContent = `Copying ${n + 1} of ${all.length}…`; const r = await fetch("/api/feed/file", { method: "POST", headers: { "X-Path": encodeURIComponent(f.webkitRelativePath || f.name) }, body: f }); if (!r.ok) throw new Error((await r.json()).error); }
+    await post("/api/feed", { go: true }); feeding(); } catch (x) { $("#feedtext").textContent = x.message; } $("#feed").disabled = false;
+};
 function guest() { if (document.body.classList.contains("guest")) return; for (const f of ["dial.json", "dial.ogg"]) fetch("snd/" + f).then(r => r.arrayBuffer()).catch(() => {});      // his tuning sounds come while the guest still reads, not after the first tap
   document.body.classList.add("guest"); OFF.idle = "Ready"; if (state === "idle" && !aired) named(OFF.idle); $("#ears").options[1].text = "Static himself (a little slower)"; }      // somebody of the family: no key, no settings of the owner
 async function family(d) {                                                 // the link for the family: on, off, copy
@@ -290,7 +313,7 @@ function paper(d, shut = false) {
   const flat = () => { clearTimeout(late); A.forEach(a => a.cancel()); box.remove(); d.classList.remove("unfolding"); d.removeEventListener("close", flat); d.fold = null; d.dispatchEvent(new Event("scroll")); }, done = () => { if (shut) d.close(); flat(); }; let late = setTimeout(done, 1500); A[1].onfinish = done; d.addEventListener("close", flat);
   d.fold = () => { if (shut) return done(); shut = true; A.forEach(a => a.reverse()); clearTimeout(late); late = setTimeout(done, 1500); };
 }
-const setup = () => { unfold($("#setup")); if (!document.body.classList.contains("guest")) family(); }; $("#open").onclick = setup; $("#close").onclick = () => fold($("#setup"));
+const setup = () => { unfold($("#setup")); if (!document.body.classList.contains("guest")) { family(); if (!$("#feed").disabled) feeding(); } }; $("#open").onclick = setup; $("#close").onclick = () => fold($("#setup"));
 $("#keyform").onsubmit = async e => { e.preventDefault(); $("#msg").textContent = "Trying the key…"; try { await post("/api/key", { key: $("#key").value }); $("#key").value = ""; $("#msg").textContent = "It works. Static's brain is on."; info(); } catch (x) { $("#msg").textContent = x.message; } };
 $("#ask").onclick = () => unfold($("#how")); $("#gotit").onclick = () => fold($("#how")); for (const d of [$("#setup"), $("#how")]) d.addEventListener("cancel", e => { e.preventDefault(); fold(d); });      // Esc
 const GITHUB = "https://github.com/marceloflix/Talk-To-Static";

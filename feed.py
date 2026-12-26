@@ -1,11 +1,11 @@
 """Feed Static: a folder with old recordings goes in, checked clips come out, and the app uses them right away.
 
-   pip install numpy faster-whisper        once. The program ffmpeg has to be there too
-   python3 feed.py recordings              one folder per show: its name stands in the station window
-   python3 feed.py recordings --real       real people (a speech, an interview): only whole sentences, never glued words
+   python3 feed.py                         takes the folder recordings, with one folder per show: its name stands in the station window
+   python3 feed.py some/folder             takes another folder
+   python3 feed.py some/folder --real      real people (a speech, an interview): only whole sentences, never glued words. A folder called "Real people" does the same
 
-It only adds, it never removes a clip. Safe to stop: it goes on where it was, and it skips what it already knows."""
-import json, multiprocessing, os, re, shutil, subprocess, sys, time, zlib
+The first time it gets its own tools (faster-whisper, and ffmpeg if there is none), into the folder .venv, and its ears (480 MB). It only adds, it never removes a clip. Safe to stop: it goes on where it was, and it skips what it already knows."""
+import contextlib, importlib.util, io, json, multiprocessing, os, re, shutil, subprocess, sys, time, zlib
 ROOT = os.path.dirname(os.path.abspath(__file__)); LIB, WORK, EARS = os.path.join(ROOT, "library"), os.path.join(ROOT, "workshop", "feed"), "ears-small.en"; sys.path.insert(0, os.path.join(ROOT, "tools"))
 SOUND = (".mp3", ".ogg", ".oga", ".opus", ".wav", ".flac", ".m4a", ".aac", ".wma", ".mp4", ".webm"); PART, HOUR = 600, 6        # seconds in one part; so many parts are finished before the next ones begin
 MOST = {"line": 2, "piece": 3, "word": 5}               # so many copies of the same words are enough
@@ -13,23 +13,62 @@ def load(f, other): return json.load(open(f, encoding="utf-8")) if os.path.exist
 def keep(o, f): json.dump(o, open(f + ".new", "w", encoding="utf-8"), ensure_ascii=False, indent=0); os.replace(f + ".new", f)
 def only():
     """Two of me at the same time would spoil each other's work"""
-    try: import fcntl; f = open(f"{WORK}/busy", "w"); fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); return f
-    except ImportError: return None                      # Windows does not have this
+    f = open(f"{WORK}/busy", "w")
+    try:
+        if os.name == "nt": import msvcrt; msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else: import fcntl; fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
     except OSError: sys.exit("I am already working in another window.")
 def nice(t): return re.sub(r"[\s_]+", " ", t).strip()
 
+def tools(busy=None):
+    """The first time: the things it needs come into its own folder .venv, nothing else on this computer changes. Then it goes on in there"""
+    need = lambda: [n for n in ("numpy", "faster_whisper", *([] if shutil.which("ffmpeg") else ["imageio_ffmpeg"])) if not importlib.util.find_spec(n)]; home = f"{ROOT}/.venv"; py = f"{home}/Scripts/python.exe" if os.name == "nt" else f"{home}/bin/python"
+    if need():
+        if "FEED_AGAIN" in os.environ: sys.exit("My tools did not arrive completely. Is the internet on? Just start me again.")
+        first = not os.path.exists(home)
+        if not os.path.exists(py) and subprocess.run([sys.executable, "-m", "venv", home], capture_output=True).returncode:
+            if first: shutil.rmtree(home, True)
+            sys.exit("Python can not make its own folder here. On Linux type this first: sudo apt install python3-venv")
+        look = f"import importlib.util as u, sys; sys.exit(not all(map(u.find_spec, {need()})))"
+        if subprocess.run([py, "-c", look]).returncode:
+            print("The first time I get my tools ready. This takes a few minutes, only once.", flush=True)
+            if subprocess.run([py, "-c", "import pip"], capture_output=True).returncode: subprocess.run([py, "-m", "ensurepip"], capture_output=True)      # it was stopped halfway the last time
+            if subprocess.run([py, "-m", "pip", "install", "-q", "--disable-pip-version-check", *(n.replace("_", "-") for n in need())]).returncode: sys.exit("I could not get my tools. Is the internet on? Just start me again.")
+        if busy: busy.close()
+        os.environ["FEED_AGAIN"] = "1"; again = [py, "-u", os.path.abspath(sys.argv[0]), *sys.argv[1:]]
+        if os.name == "nt": sys.exit(subprocess.call(again))
+        os.execv(py, again)
+    if not shutil.which("ffmpeg"):
+        import imageio_ffmpeg; f = imageio_ffmpeg.get_ffmpeg_exe(); d = f"{ROOT}/.venv/ffmpeg"; to = f"{d}/ffmpeg" + (".exe" if os.name == "nt" else ""); os.makedirs(d, exist_ok=True)
+        if not os.path.exists(to): shutil.copy(f, to)
+        os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
+
+def length(p):
+    import av
+    with av.open(p) as c: return (c.duration or 0) / 1e6
+
+def mark(p):
+    """Two recordings with the same name and length are still two: a look at the start, the middle and the end"""
+    n = os.path.getsize(p); m = zlib.crc32(str(n).encode())
+    with open(p, "rb") as f:
+        for a in (0, n // 2, max(0, n - 262144)): f.seek(a); m = zlib.crc32(f.read(262144), m)
+    return m
+
 def parts(folder, real):
     """Every recording in pieces of ten minutes"""
-    out = []
+    out, all_real = [], real
     for d, _, F in sorted(os.walk(folder)):
         for f in sorted(F):
             if not f.lower().endswith(SOUND): continue
-            p = os.path.join(d, f); q = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p], capture_output=True, text=True).stdout.strip(); name = nice(os.path.splitext(f)[0])
-            try: secs = float(q)
-            except ValueError: print("I can not read", f); continue
+            p = os.path.join(d, f); name = nice(os.path.splitext(f)[0]); real = all_real or "real people" in os.path.abspath(d).lower().split(os.sep)
+            try: secs = length(p)
+            except Exception: secs = 0
+            if not secs: print("I can not read", f, flush=True); continue
+            m = mark(p)
             for n in range(int(max(0, secs - 5) // PART) + 1):
-                out.append(dict(id=zlib.crc32(f"{f}:{os.path.getsize(p)}:{n}:{real}".encode()) & 0x7fffffff, path=p, a=n * PART, secs=min(PART, secs - n * PART), show=name if os.path.samefile(d, folder) else nice(os.path.basename(d)), episode=name, kind="talk" if real else "drama"))
-    return out
+                out.append(dict(id=zlib.crc32(f"{m}:{n}:{real}".encode()) & 0x7fffffff, path=p, a=n * PART, secs=min(PART, secs - n * PART), show=name if os.path.samefile(d, folder) or os.path.basename(d).lower() == "real people" else nice(os.path.basename(d)), episode=name, kind="talk" if real else "drama"))
+    return list({j["id"]: j for j in out}.values())      # the same recording in two folders counts once
 
 def listen(J):
     """Writes down every word, with its time"""
@@ -54,7 +93,8 @@ def feed(J):
     for c in load(f"{LIB}/clips.json", []): have[name(c)] = have.get(name(c), 0) + 1
     cuts = [c for c in harvest.choose(found) if have.get(name(c), 0) < MOST[c["kind"]]]; print(f"   cut out {len(cuts)} sentences and words, now I listen to every single one again", flush=True)
     if not cuts: return []
-    made = make_clips.build(lambda i: f"{WORK}/{i}.flac", tmp, cuts); f = [f"{WORK}/{n}.json" for n in ("heard", "tight", "even")]
+    with contextlib.redirect_stdout(io.StringIO()): made = make_clips.build(lambda i: f"{WORK}/{i}.flac", tmp, cuts)      # its measurements are not for people
+    f = [f"{WORK}/{n}.json" for n in ("heard", "tight", "even")]
     for x in f: os.path.exists(x) and os.unlink(x)
     alone(check_clips.laptop_ears, tmp, [C(c) for c in made], f[0]); P = load(f[0], {}); good = [c for c in made if check_clips.same(c["text"], P[str(c["id"])])]; ids = {c["id"] for c in good}
     if more := [c for c in made if c["kind"] != "line" and c["id"] not in ids]:      # a word that still holds the start of the next one is cut a little earlier, and has to pass again
@@ -75,11 +115,9 @@ def add(good):
 
 def main():
     A = [a for a in sys.argv[1:] if not a.startswith("--")]; folder = A[0] if A else "recordings"
-    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"): sys.exit("The program ffmpeg is missing. Get it from ffmpeg.org, or on Linux: sudo apt install ffmpeg")
-    try: import faster_whisper, numpy
-    except ImportError: sys.exit("One thing is missing. Type this first: pip install numpy faster-whisper")
+    os.makedirs(f"{WORK}/words", exist_ok=True); busy = only(); tools(busy); import faster_whisper
     if not os.path.isdir(folder): sys.exit(f'There is no folder "{folder}". Make it, put your recordings in, and start me again.')
-    os.makedirs(f"{WORK}/words", exist_ok=True); busy = only(); os.environ.setdefault("CORES", str(max(2, (os.cpu_count() or 4) // 2))); J = parts(folder, "--real" in sys.argv)
+    os.environ.setdefault("CORES", str(max(2, (os.cpu_count() or 4) // 2))); J = parts(folder, "--real" in sys.argv)
     if not J: sys.exit(f'There are no recordings in "{folder}" yet (mp3, wav, ogg, flac or m4a).')
     done = set(load(f"{WORK}/done.json", [])); todo = [j for j in J if j["id"] not in done]
     if not todo: return print("Static already knows all of these.")
@@ -92,6 +130,6 @@ def main():
         good = feed(part); add(good); got += good; done |= {j["id"] for j in part}; keep(sorted(done), f"{WORK}/done.json")
         for j in part: os.unlink(f"{WORK}/{j['id']}.flac")
         for d in ("clips", "tight_even"): shutil.rmtree(f"{WORK}/finished/{d}", ignore_errors=True)
-    lines = sum(c["kind"] == "line" for c in got); print(f"Done in {(time.time() - t) / 60:.0f} minutes. Static has {lines} new sentences and {len(got) - lines} new words. Say hello: http://localhost:8765")
+    lines = sum(c["kind"] == "line" for c in got); print(f"Done in {max(1, (time.time() - t) / 60):.0f} minutes: {lines} new sentences, {len(got) - lines} new words.")
 
 if __name__ == "__main__": main()

@@ -68,7 +68,7 @@
   <form id="keyform" autocomplete="off"><input id="key" type="password" placeholder="Gemini key" aria-label="Gemini key"><button>Save</button></form>
   <h3>Which brain</h3>
   <div class="pick"><select id="model" aria-label="Model"></select><select id="effort" aria-label="Effort"></select></div>
-  <p id="about"></p>
+  <div class="tell"><p id="about"></p><button id="get" type="button" hidden>Download</button></div>
   </div>
   <h3>Static's ears</h3>
   <div class="pick one"><select id="ears" aria-label="Ears"><option value="chrome">Chrome (your voice goes to Google)</option><option value="laptop">This laptop (private, bit slower)</option></select></div>
@@ -83,6 +83,11 @@
   <div class="pick one"><select id="after"><option value="soon">Show my words, send after 3 seconds</option><option value="wait">Show my words, wait until I press Send</option><option value="now">Send at once</option></select></div>
   <h3><label for="noise">Radio noise between the clips</label></h3>
   <div class="slide"><span>Soft</span><input type="range" id="noise" min="0" max="100" value="50"><span>Strong</span></div>
+  <div class="own">
+  <h3>Feed Static</h3>
+  <div class="tell"><p id="feedtext" role="status"></p><button id="feed" type="button">Choose</button></div>
+  <input id="folder" type="file" webkitdirectory hidden aria-label="A folder with old radio shows">
+  </div>
   </div>
   </div>
   <p id="msg" role="status"></p>
@@ -111,7 +116,7 @@
   <ol class="steps">
     <li><div class="pic"><q class="bubble">How do I find the truth?</q></div>You talk</li>
     <li><svg viewBox="0 0 200 130" aria-hidden="true">
-      <path class="p" d="M36 34h36v60H36zM128 35h36v60h-36z"/><path class="y pick" d="M52 4h36v80H52z"/><path class="pick thin" d="M61 14v8M67 9v18M73 12v12M79 15v6"/><path class="p" d="M66 36h36v60H66zM98 33h36v60H98z"/><path class="y pick two" d="M112 0h36v84h-36z"/><path class="pick two thin" d="M121 9v10M127 12v4M133 5v18M139 10v8"/><path class="p" d="M82 38h36v60H82z"/><use href="#box"/></svg>Picks what fits<small>brain: Gemini, offline Qwen</small></li>
+      <path class="p" d="M36 34h36v60H36zM128 35h36v60h-36z"/><path class="y pick" d="M52 4h36v80H52z"/><path class="pick thin" d="M61 14v8M67 9v18M73 12v12M79 15v6"/><path class="p" d="M66 36h36v60H66zM98 33h36v60H98z"/><path class="y pick two" d="M112 0h36v84h-36z"/><path class="pick two thin" d="M121 9v10M127 12v4M133 5v18M139 10v8"/><path class="p" d="M82 38h36v60H82z"/><use href="#box"/></svg>Picks what fits<small>Gemini, offline Qwen or Gemma</small></li>
     <li class="mix"><div class="pic"><q class="card">A long, tough <i>trail</i>.<cite>Jack Benny</cite></q><svg viewBox="0 0 44 40" aria-hidden="true"><path class="red" d="M2 20l4-6 4 14 5-22 5 27 5-24 5 18 4-11 4 4h4"/></svg><q class="cuts"><b>Follow</b> <b>the</b> <b>trail,</b> <b>my friend.</b></q></div>Old lines, and new ones cut from words</li>
   </ol>
   <p class="teach"><span>You teach Static, on the paper:</span><span><svg viewBox="0 0 30 30" aria-hidden="true"><path class="bold green" d="M4 16l8 9 14-21"/></svg>more of this</span><span><svg viewBox="0 0 30 30" aria-hidden="true"><path class="bold red" d="M6 6l18 18M24 6L6 24"/></svg>never again</span></p>

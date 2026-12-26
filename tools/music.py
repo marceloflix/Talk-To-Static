@@ -1,7 +1,8 @@
 """Static's old records: real music that was recorded up to 1925 (free in the USA) from the Internet Archive.
    python3 tools/music.py          downloads what is missing (about 4 MB a record), checks every record and puts it into library/music
    To add one: a line in RECORDS (archive id, file, title, who plays, year, words that call it). Not in git: library/music"""
-import json, os, re, subprocess, sys, urllib.parse, urllib.request, numpy as np
+import json, os, re, subprocess, sys, urllib.parse, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import feed; feed.tools(); import numpy as np      # the same tools as for the shows
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."); RAW, LIB = f"{ROOT}/workshop/music", f"{ROOT}/library/music"
 RECORDS = [
  ("EDIS-SRP-0192-13", "EDIS-SRP-0192-13.mp3", "Prelude in C sharp minor", "Sergei Rachmaninoff", 1919, "classical piano rachmaninoff slow"),

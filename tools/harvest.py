@@ -74,7 +74,7 @@ def more(C, tried, good, least=20, n=6, goal=2):
         out += ([c for c in g if not (c["show"] in used or used.add(c["show"]))] + g)[:n]
     seen = set(); return [c for c in out if not (c["id"] in seen or seen.add(c["id"]))]
 def choose(C, lines=24000):
-    """Keep the clearest few of everything that says the same thing, from different shows when possible."""
+    """Keep the clearest few of everything that says the same thing, from different shows when possible. No show gets more than a fourteenth of all lines"""
     G = collections.defaultdict(list); good = lambda c: min(c["snr"], 35)/7 + 6*min(c["quiet_in"], .2) + 6*min(c["quiet_out"], .2) - 2*abs(np.log((c["e"]-c["s"])/(.16+.062*len(c["text"]))))
     for c in C: c["score"] = float(good(c)); G[(c["kind"], " ".join(plain(c["text"])))].append(c)
     out, L = [], []
@@ -84,5 +84,8 @@ def choose(C, lines=24000):
         n = len(g); (L if kind == "line" else out).extend(g[:2 if kind == "line" else 3 if kind == "piece" else 5 if n >= 40 else 4 if n >= 12 else 3])
         for c in g: c["often"] = n
     use = lambda c: c["score"] + 2.5*(c["tag"] != "talk") + 2*(c["group"] == "thinker") + 1.0*(c["group"] in ("comedy", "movie", "ad")) - .15*max(0, len(c["words"])-7) - 1.5*(len(c["words"]) == 1)
-    L = sorted(L, key=use, reverse=True)[:lines]; out.sort(key=lambda c: -c["often"])          # the most useful lines and the most common words come first
+    L.sort(key=use, reverse=True); had = collections.Counter(); most = max(400, lines//14); few = []
+    for c in L:
+        if had[c["show"]] < most and len(few) < lines: had[c["show"]] += 1; few.append(c)
+    L = few; out.sort(key=lambda c: -c["often"])          # the most useful lines and the most common words come first
     k = max(1, len(out)//max(1, len(L))); return [c for i in range(max(len(L), -(-len(out)//k))) for c in L[i:i+1] + out[i*k:(i+1)*k]]

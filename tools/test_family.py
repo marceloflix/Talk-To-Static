@@ -11,7 +11,7 @@ def ok(what, good):
     global bad; bad += not good; print("ok   " if good else "WRONG", what)
 clip, word = next(iter(server.bee.clips.values())), next(iter(server.bee.single.values()))
 server.bee.reply = lambda *a, **k: {"play": [clip, {"id": 0, "parts": [word]}], "note": "secret", "brain": "secret"}      # he does not think here
-door = ThreadingHTTPServer(("127.0.0.1", 8791), server.Guest); threading.Thread(target=door.serve_forever, daemon=True).start(); U = "http://127.0.0.1:8791"; cookie = ""
+door = ThreadingHTTPServer(("127.0.0.1", 0), server.Guest); threading.Thread(target=door.serve_forever, daemon=True).start(); U = f"http://127.0.0.1:{door.server_port}"; cookie = ""
 def ask(path, body=None, **head):
     r = urllib.request.Request(U + path, None if body is None else json.dumps(body).encode(), {"Accept-Encoding": "gzip", "Cookie": cookie, **({} if body is None else {"Content-Type": "application/json", "Origin": U}), **head})
     try: r = urllib.request.urlopen(r, timeout=10)
@@ -28,7 +28,7 @@ while need - seen:      # every file that is named in the page, and in the files
 ok(f"all {len(seen)} files of the page were asked for", len(seen) > 12)
 code, b, _ = ask("/api/say", {"text": "hello"}); r = json.loads(b); ok("an answer brings its sounds along", code == 200 and {str(clip["id"]), str(word["id"])} <= set(r["snd"]) and base64.b64decode(r["snd"][str(clip["id"])])[:4] == b"OggS")
 ok("and nothing of the owner", r["note"] == r["brain"] == "")
-s = json.loads(ask("/api/status")[1]); ok("the status says guest, without key or model", s.get("guest") and not {"key", "model", "models"} & set(s))
-ok("closed for guests: settings, key, family, throwing away, the lists", all(ask(p, {})[0] == 403 for p in ("/api/settings", "/api/key", "/api/family", "/api/flag")) and all(ask(p)[0] == 404 for p in ("/lib.json", "/api/family", "/api/records", "/test.html", "/../.env", "/clips/../clips.json")))
+s = json.loads(ask("/api/status")[1]); ok("the status says guest, without key or model", s.get("guest") and not {"key", "model", "models", "brains", "get"} & set(s))
+ok("closed for guests: settings, key, family, throwing away, the lists", all(ask(p, {})[0] == 403 for p in ("/api/settings", "/api/key", "/api/family", "/api/flag", "/api/brain", "/api/feed", "/api/feed/file")) and all(ask(p)[0] == 404 for p in ("/lib.json", "/api/family", "/api/records", "/api/brain", "/api/feed", "/test.html", "/../.env", "/clips/../clips.json")))
 ok("another website may not ask in his name", ask("/api/say", {"text": "x"}, Origin="https://example.com")[0] == 403)
 door.shutdown(); box.cleanup(); print("ALL GOOD" if not bad else f"{bad} WRONG"); sys.exit(bool(bad))

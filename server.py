@@ -1,11 +1,16 @@
 """Bumblebee radio. Start:  python3 server.py   then open http://localhost:8765 in Chrome."""
-import base64, functools, gzip, json, random, os, re, signal, struct, time, subprocess, sys, tempfile, threading, urllib.error
+import atexit, base64, functools, gzip, importlib.util, json, random, os, re, shutil, signal, struct, time, subprocess, sys, tempfile, threading, urllib.error, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-import brain, family, talks
+OWN = os.path.join(ROOT, ".venv", *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))      # feed.py makes this one, with numpy in it: Static needs it to search by meaning
+if __name__ == "__main__" and not importlib.util.find_spec("numpy") and os.path.exists(OWN) and "STATIC_AGAIN" not in os.environ:
+    os.environ["STATIC_AGAIN"] = "1"
+    if os.name == "nt": sys.exit(subprocess.call([OWN, os.path.abspath(__file__)]))
+    os.execv(OWN, [OWN, os.path.abspath(__file__)])
+import brain, family, get_brain, talks
 
 PORT = int(os.environ.get("PORT", 8765))
 LIB, RAW, WEB = (os.path.join(ROOT, d) for d in ("library", "workshop/raw", "web"))
@@ -60,21 +65,38 @@ def watch():
         except (OSError, ValueError): pass
 
 
+def wake():
+    """Starts the offline brain. A brain that was away, or whose talk just got shorter, reads the talk now and not when you wait for an answer"""
+    new = not brain.local_brain.brain.up()
+    if brain.local_brain.start() and (new or bee.late):
+        with lock:
+            bee.late = False
+            if bee.history: brain.local_brain.read(bee.small("Hello"))
+
+
+def arrived(name):
+    """A new offline brain is here: from now on it is the one that answers"""
+    brain.save_settings(brain.OFFLINE, name)
+    with lock: bee.load(clips())                         # the search by meaning came along: it learns the lines now
+    threading.Thread(target=wake, daemon=True).start()
+fetch = get_brain.Fetch(arrived)
+
+
 def wish(d): return str(d.get("text", ""))[:400], [str(x) for x in d["had"][:200]] if isinstance(d.get("had"), list) else []
 
 
 def status():
     c = bee.clips.values()
-    return {"faint": random.sample([x["id"] for x in c if x["dur"] > 1.6] or [0], min(12, sum(x["dur"] > 1.6 for x in c) or 1)), "clips": len(c), "words": len({x["text"].lower() for x in bee.single.values()}), "verified": sum(bool(x.get("verified")) for x in c), "key": bool(brain.key()), **brain.settings(), "models": {k: v for k, v in brain.MODELS.items() if k != brain.OFFLINE or brain.local_brain.there()}, "ears": ears.there(), "recordings": os.path.isdir(RAW)}
+    return {"faint": random.sample([x["id"] for x in c if x["dur"] > 1.6] or [0], min(12, sum(x["dur"] > 1.6 for x in c) or 1)), "clips": len(c), "words": len({x["text"].lower() for x in bee.single.values()}), "verified": sum(bool(x.get("verified")) for x in c), "key": bool(brain.key()), **brain.settings(), "models": brain.MODELS, "brains": {n: get_brain.gb(n) for n in brain.local_brain.BRAINS}, "get": fetch.status(), "ears": ears.there(), "recordings": os.path.isdir(RAW)}
 
 
 class Ears:
     """The offline listener (models/ears-small.en), started the first time it is needed."""
     def __init__(self): self.p = None; self.lock = threading.Lock(); self.last = 0
-    def there(self): return os.path.exists(os.path.join(ROOT, ".venv/bin/python")) and os.path.exists(os.path.join(ROOT, "models/ears-small.en/model.bin"))
+    def there(self): return os.path.exists(OWN) and os.path.exists(os.path.join(ROOT, "models/ears-small.en/model.bin"))
     def start(self):
         if self.p is None or self.p.poll() is not None:
-            self.p = subprocess.Popen([os.path.join(ROOT, ".venv/bin/python"), os.path.join(ROOT, "tools/ears.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True); self.p.stdout.readline()
+            self.p = subprocess.Popen([OWN, os.path.join(ROOT, "tools/ears.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True); self.p.stdout.readline()
     def warm(self):
         with self.lock: self.start(); self.last = time.time()
     def rest(self):
@@ -95,6 +117,50 @@ class Ears:
 ears = Ears()
 
 
+class Feed:
+    """A folder with old recordings from the page: it is copied into the folder recordings, and feed.py makes the clips"""
+    FOLDER = os.path.join(ROOT, "recordings"); SOUND = (".mp3", ".ogg", ".oga", ".opus", ".wav", ".flac", ".m4a", ".aac", ".wma", ".mp4", ".webm")
+    def __init__(self): self.p, self.line, self.more, self.lock = None, "", False, threading.RLock(); atexit.register(self.stop)
+    def on(self): return bool(self.p and self.p.poll() is None)
+    def status(self): return {"on": self.on(), "line": self.line}
+    def place(self, path):
+        """Jack Benny/christmas.mp3 -> recordings/Jack Benny/christmas.mp3, and never outside that folder"""
+        P = [x for x in (re.sub(r'[:*?"<>|\x00-\x1f]', " ", x).strip(" .") for x in re.split(r"[/\\]", path)) if x]; name, end = os.path.splitext(P[-1] if P else "")
+        if not name or end.lower() not in self.SOUND: raise ValueError("This is not a recording.")
+        return os.path.join(self.FOLDER, *(x[:80].strip() for x in P[:-1][P[0].lower() == "recordings":]), name[:120] + end)
+    def take(self, path, stream, n):
+        to = self.place(path); new = f"{to}.{threading.get_ident()}.new"; os.makedirs(os.path.dirname(to), exist_ok=True)
+        if shutil.disk_usage(self.FOLDER).free < n + 1e9: raise ValueError("The disk is too full.")
+        try:
+            with open(new, "wb") as f:
+                while n > 0 and (b := stream.read(min(n, 1 << 20))): f.write(b); n -= len(b)
+            if n: raise ValueError("The recording did not arrive completely.")
+            os.replace(new, to)
+        finally:
+            if os.path.exists(new): os.unlink(new)
+    def start(self):
+        with self.lock:
+            self.more = True
+            if not self.on(): self.line = "Getting ready…"; self.run()
+    def run(self):
+        self.more = False; self.p = subprocess.Popen([sys.executable, "-u", os.path.join(ROOT, "feed.py")], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, start_new_session=True); threading.Thread(target=self.follow, args=(self.p,), daemon=True).start()
+    def follow(self, p):
+        for l in p.stdout:
+            if l.strip() and p is self.p: self.line = l.strip()[:160]
+        done = p.wait() == 0
+        with self.lock:
+            if done and p is self.p and self.more: self.run()           # a new folder came in while it was busy
+    def stop(self):
+        with self.lock:
+            if not self.on(): return
+            p, self.p, self.more, self.line = self.p, None, False, "Stopped. Choose the folder again to go on."
+        try: os.killpg(p.pid, signal.SIGTERM) if hasattr(os, "killpg") else subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True); p.wait(10)      # with its helpers
+        except (OSError, subprocess.SubprocessError): pass
+
+
+feed = Feed()
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -105,6 +171,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(b)))
         for k, v in more: self.send_header(k, v)
         if kind.startswith(("audio/", "video/")): self.send_header("Accept-Ranges", "bytes")
+        if kind.startswith("text/html") and not any(k == "X-Frame-Options" for k, _ in more): self.send_header("X-Frame-Options", "SAMEORIGIN")      # no other website can put this page inside its own
         if not any(k == "Cache-Control" for k, _ in more): self.send_header("Cache-Control", "no-cache")
         self.end_headers(); self.wfile.write(b)
 
@@ -120,6 +187,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/records": return self.send(200, bee.records.all())
         if p == "/lib.json": return self.send(200, [*bee.clips.values(), *bee.single.values()])
         if p == "/api/family": return self.send(200, door.status())
+        if p == "/api/brain": return self.send(200, fetch.status())
+        if p == "/api/feed": return self.send(200, feed.status())
         self.file(p)
 
     def file(self, p, more=()):
@@ -133,9 +202,14 @@ class H(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
             if not 0 < n < 8_000_000 or not ears.there(): return self.send(400, {"error": "I could not hear that."})
             r = ears.hear(self.rfile.read(n)); return self.send(400 if "error" in r else 200, r)
+        if self.path == "/api/feed/file" and self.local() and self.headers.get("Origin") and self.headers.get("X-Path"):      # one recording. No other website can send this
+            n = int(self.headers.get("Content-Length") or 0)
+            try: feed.take(urllib.parse.unquote(self.headers["X-Path"]), self.rfile, n)
+            except (ValueError, OSError) as e: self.close_connection = True; return self.send(400, {"error": str(e) if isinstance(e, ValueError) else "I could not save this recording."})
+            return self.send(200, {})
         if self.path in ("/api/warm/ears", "/api/warm/brain") and self.local():
             if self.path.endswith("ears") and ears.there(): threading.Thread(target=ears.warm, daemon=True).start()
-            if self.path.endswith("brain") and brain.settings()["model"] == brain.OFFLINE: threading.Thread(target=brain.local_brain.start, daemon=True).start()
+            if self.path.endswith("brain") and brain.settings()["model"] == brain.OFFLINE: threading.Thread(target=wake, daemon=True).start()
             return self.send(200, {})
         if not self.local() or "json" not in (self.headers.get("Content-Type") or ""): return self.send(403, {"error": "local only"})
         try:
@@ -144,11 +218,12 @@ class H(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         if self.path == "/api/say":
             t = str(d.get("text", "")).strip()
-            if not bee.clips: return self.send(400, {"error": "No clips yet. Feed me first: python3 feed.py recordings"})
+            if not bee.clips: return self.send(400, {"error": "No clips yet. Open Set up and feed me a folder of old radio shows."})
             if not (t or d.get("silent")): return self.send(400, {"error": "nothing to say"})
             with lock:
                 r = bee.reply(t, silent=not t, more=bool(d.get("more")))
                 if not d.get("test"): talk.answer(t, r, str(d.get("quick") or "")[:80])
+            if bee.late and brain.settings()["model"] == brain.OFFLINE: threading.Thread(target=wake, daemon=True).start()
             return self.send(200, r)
         if self.path == "/api/hold": return self.send(200, {"clip": bee.hold()})      # while he thinks, so without the lock
         if self.path == "/api/next":                     # the record is over and nobody said anything
@@ -184,6 +259,11 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 return self.send(400, {"error": "I could not reach Google. Try again."})
             brain.save_key(k); return self.send(200, status())
+        if self.path == "/api/brain":                    # bring an offline brain, or stop bringing it
+            try: fetch.start(str(d["get"])) if d.get("get") else fetch.stop()
+            except (ValueError, OSError) as e: return self.send(400, {"error": str(e)})
+            return self.send(200, fetch.status())
+        if self.path == "/api/feed": feed.start() if d.get("go") else feed.stop(); return self.send(200, feed.status())
         if self.path == "/api/settings":
             try: brain.save_settings(d.get("model"), d.get("effort"))
             except (ValueError, TypeError) as e: return self.send(400, {"error": str(e)})

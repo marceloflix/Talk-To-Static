@@ -20,7 +20,7 @@ class Model:
 
     def file(self): return next((f"{DIR}/{f}" for f in self.files if os.path.exists(f"{DIR}/{f}")), None)
 
-    def program(self): return next(iter(glob.glob(f"{DIR}/brain/bin/**/llama-server", recursive=True)), None)
+    def program(self): return next((f for n in ("llama-server", "llama-server.exe") for f in glob.glob(f"{DIR}/brain/bin/**/{n}", recursive=True)), None)
 
     def there(self): return bool(self.file() and self.program())
 
@@ -59,10 +59,21 @@ class Model:
 
 
 DRAFTS = 8                                               # so many answers he writes at the same time; Static says the one his clips can really say
-brain = Model(["brain/qwen.gguf", "brain/gemma.gguf"], 8799, ["-ngl", "99", "-c", "4096", "-np", str(DRAFTS), "-kvu", "-t", "4", "--reasoning-budget", "0"])
+BRAINS = {"qwen": "brain/qwen.gguf", "gemma": "brain/gemma.gguf"}      # you pick one in Set up, get_brain.py downloads it
+WINDOW = 4096                                            # pieces of words he can see at once. The papers allow Qwen 262,144 and Gemma 131,072, but this laptop reads only 180 a second and has a small graphics card
+ROOM = 1200                                              # of these for the talk itself, about 40 turns; the rest is for his answers. Then the oldest part goes (compact in brain.py)
+brain = Model(list(BRAINS.values()), 8799, ["-ngl", "99", "-c", str(WINDOW), "-np", str(DRAFTS), "-kvu", "-t", "4", "--reasoning-budget", "0"])
 # EmbeddingGemma knows many languages: Spanish questions find the right line (20 of 20, the small English one 3 of 20)
 meaning = Model(["meaning/gemma300.gguf"], 8798, ["--embeddings", "--pooling", "mean", "-ngl", where, "-c", "4096", "-b", "512", "-ub", "512", "-np", "8", "-t", "4"])
 there, start = brain.there, brain.start
+def names(): return [n for n, f in BRAINS.items() if os.path.exists(f"{DIR}/{f}")]
+def size(text): return len(text)//4 + 6                  # about so many pieces, a bit too many on purpose
+
+
+def use(name):
+    """Which of the two small brains answers from now on. The other one goes, only one of them fits on the graphics card"""
+    L = sorted(BRAINS.values(), key=lambda f: f != BRAINS.get(name, brain.files[0]))
+    if L[0] != brain.files[0]: brain.files = L; brain.stop()
 
 
 def talk(msgs, most, timeout, **more):
@@ -74,6 +85,12 @@ def talk(msgs, most, timeout, **more):
 def write(msgs, most=26, n=DRAFTS, timeout=45):
     """-> n different short answers to the last message, written at the same time. (Tried: a rule that only allows words he has clips for. Worse and slower: "no" was missing, so it became "noise")"""
     return talk(msgs, most, timeout, n=n, temperature=1.0, top_p=.95, stop=["\n"])
+
+
+def read(msgs):
+    """He reads the talk in advance, so that the next answer does not wait for it"""
+    try: talk(msgs, 1, 40)
+    except Exception: pass
 
 
 def choose(msgs, L, timeout=20):

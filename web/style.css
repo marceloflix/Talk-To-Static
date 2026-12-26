@@ -46,7 +46,7 @@ main { width: min(1060px, 100%); margin: auto; padding: 0 20px 40px; }
 /* the radio. One --u is 1% of the width of the lying radio; the upright one for phones has its own */
 .radio { position: relative; width: min(100%, calc(min(45.5vh, 52vh - 66px) * 2.118)); aspect-ratio: 1826 / 862; margin: 0 auto; container: radio / inline-size; --u: 1cqw; --edge: 78.5%; color: var(--black); }
 .radio img { user-select: none; pointer-events: none; }
-.body, .mirror { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.front { position: absolute; inset: 0; } .body, .mirror { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .body { filter: drop-shadow(calc(.15*var(--u)) calc(.3*var(--u)) calc(.35*var(--u)) #0007); }
 .mirror { top: calc(100% - .66*var(--u)); transform: scaleY(-1); filter: blur(calc(.75*var(--u))) brightness(.75); opacity: .26; mask-image: linear-gradient(#0000 calc(100% - 11.3*var(--u)), #000); }
 /* the shadow on the wall, and the dark line where the radio touches the table */
@@ -81,7 +81,7 @@ main { width: min(1060px, 100%); margin: auto; padding: 0 20px 40px; }
 @media (pointer: coarse) { #reset::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; } .slot input { inset: -6px 0; height: calc(100% + 12px); } }      /* a finger is less exact than a mouse */
 #reset:hover::before { filter: brightness(1.14); } #reset:active::before { transform: scale(.9); filter: brightness(.82); } #reset:focus-visible { outline: 3px solid var(--black); outline-offset: 3px; }
 .screw { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(1.25*var(--u)); height: calc(1.25*var(--u)); margin: calc(-.625*var(--u)); border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff 0, #dcdbd6 22%, #9a9893 58%, #5d5b56 100%); box-shadow: 0 0 0 calc(.1*var(--u)) #7a540099, calc(.12*var(--u)) calc(.2*var(--u)) calc(.22*var(--u)) #3b2600cc, inset calc(-.06*var(--u)) calc(-.08*var(--u)) calc(.12*var(--u)) #0006; }
-.screw::after { content: ""; position: absolute; left: 6%; right: 6%; top: 41%; height: 18%; background: linear-gradient(#17140f, #4a4740 70%, #f3f1ea); transform: rotate(var(--a)); }
+.screw::after { content: ""; position: absolute; left: 6%; right: 6%; top: 41%; height: 18%; background: linear-gradient(#17140f, #4a4740 70%, #f3f1ea); transform: rotate(calc(var(--a) + var(--turn, 0deg))); transition: transform .55s cubic-bezier(.3, .1, .3, 1); }
 .slot { position: relative; width: calc(6.6*var(--u)); aspect-ratio: 612 / 174; margin: calc(2.973*var(--u)) 0 calc(.35*var(--u)); background: url(img/slot.webp) center/100% 100%; filter: drop-shadow(calc(.1*var(--u)) calc(.2*var(--u)) calc(.12*var(--u)) #3b2600b3) drop-shadow(calc(.35*var(--u)) calc(.55*var(--u)) calc(.45*var(--u)) #5a3b0080); }
 .slot input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; border-radius: 99px; clip-path: inset(0 round 99px); opacity: 0; cursor: pointer; z-index: 1; }      /* only the switch itself reacts, not its name or the paint around it */
 .slot i { position: absolute; top: 2%; height: 96%; aspect-ratio: 115 / 240; left: 20%; background: url(img/slider.webp) center/100% 100%; filter: drop-shadow(calc(.18*var(--u)) calc(.3*var(--u)) calc(.2*var(--u)) #000d); transition: left .14s cubic-bezier(.3, 1.5, .6, 1); }
@@ -206,7 +206,8 @@ dialog form, .fam { display: flex; gap: 8px; } .fam input { min-width: 0; } .gue
   .row { width: 53.4cqw; gap: 2.2cqw; top: 34.3cqw; font-size: max(11.5px, 1.42cqw); } .turn { width: 5.2cqw; height: 5.2cqw; margin: -.35cqw 0 .35cqw; } .window { height: 4.5cqw; margin: .35cqw 0; font-size: max(12px, 1.75cqw); padding: 0 4px; } .slot { width: 6.6cqw; margin: 2.973cqw 0 .35cqw; }
   .fresh { left: 89.8cqw; top: 34.3cqw; font-size: max(11.5px, 1.42cqw); }
 }
-@container radio (max-width: 500px) { .station, .screw:nth-of-type(n+3) { display: none; } .row, .fresh { font-size: 11px; top: 33.4cqw; } .row { width: 47cqw; } .turn { width: 4.3cqw; height: 4.3cqw; margin: .55cqw 0 .35cqw; } #talk span { font-size: 11px; padding: 0 18%; } }
+@container radio (max-width: 400px) { .screw:nth-of-type(3) { left: 5cqw; top: 35.3cqw; } .screw:nth-of-type(4) { left: 95cqw; top: 35.3cqw; } }      /* a very small radio: the names stand where these two screws were */
+@container radio (max-width: 500px) { .station { display: none; } .row, .fresh { font-size: 11px; top: 33.4cqw; } .row { width: 47cqw; } .turn { width: 4.3cqw; height: 4.3cqw; margin: .55cqw 0 .35cqw; } #talk span { font-size: 11px; padding: 0 18%; } }
 @container radio (max-width: 420px) { .row .dialer { display: none; } .row { top: 33.1cqw; } .pair { width: 100%; justify-content: space-evenly; } .slot { width: 10cqw; margin: 1.51cqw 0 .29cqw; } .fresh { left: 90.2cqw; top: 33.1cqw; } #reset { width: 3.4cqw; height: 3.4cqw; margin: .95cqw 0 .29cqw; } }      /* no volume here: a phone has its own buttons */
 
 @media (hover: none) and (pointer: coarse) { .keys { display: none; } }      /* a phone has no space bar */
@@ -225,7 +226,7 @@ dialog form, .fam { display: flex; gap: 8px; } .fam input { min-width: 0; } .gue
   .wall { flex: none; height: max(96px, 96px + (100vh - var(--rest) - (100vw - 28px) * 1.2517) / 2); height: max(96px, 96px + (100dvh - var(--rest) - (100vw - 28px) * 1.2517) / 2); min-height: 0; padding: 4px; }      /* the radio never moves, also when the talk gets longer */
   .line { font-size: clamp(24px, 7.4vw, 32px); } .line.long { font-size: clamp(17px, 5vw, 23px); line-height: 1.14; } .hint { margin-top: 3px; font-size: 16px; }
   .radio { flex: none; --u: 1.5217cqw; --edge: 90%; width: min(100%, calc((max(100vh, 520px) - var(--rest)) / 1.2517)); width: min(100%, calc((max(100dvh, 520px) - var(--rest)) / 1.2517)); aspect-ratio: 1200 / 1502; }
-  .screw { display: none; } .badge { left: 13.4cqw; top: 28.4cqw; width: 29cqw; }
+  .screw, .screw:nth-of-type(n+3) { display: block; z-index: 1; width: 1.9cqw; height: 1.9cqw; margin: -.95cqw; top: 8.8cqw; } .screw:nth-of-type(odd) { left: 8.6cqw; } .screw:nth-of-type(even) { left: 91.4cqw; } .screw:nth-of-type(n+3) { top: 114.9cqw; } @container radio (max-width: 300px) { .screw:nth-of-type(n+3) { top: 116.1cqw; } } .badge { left: 13.4cqw; top: 28.4cqw; width: 29cqw; }
   .row { inset: 0; width: auto; display: block; font-size: max(11px, 3.35cqw); } .pair { display: contents; } .row > *, .switch, .fresh { --u: 1.86cqw; position: absolute; transform: translateX(-50%); }
   .row .station { display: flex; left: 50cqw; top: 42.6cqw; font-size: 0; } .window { width: 78.6cqw; height: 8.4cqw; margin: 0; font-size: max(13px, 4.4cqw); padding: 0 10px; }      /* as wide as the speaker; the four controls stand in the four corners around the dial */
   .hands { left: 16.2cqw; top: 55.6cqw; } .talks { left: 83.8cqw; top: 55.6cqw; } .slot { width: 14.4cqw; margin: 0 0 .6cqw; }
@@ -243,4 +244,15 @@ dialog form, .fam { display: flex; gap: 8px; } .fam input { min-width: 0; } .gue
   main > .paper { grid-area: 2 / 2; margin: 0; padding: 6px 14px 10px; max-height: 56vh; display: flex; flex-direction: column; } .paper > * { flex: none; } .paper > .log { flex: 0 1 auto; min-height: 0; }
   .try { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .try button { flex: none; white-space: nowrap; font-size: 15px; } .bar { gap: 8px; margin-top: 0; } .type { flex-basis: 100%; } .links { width: 100%; margin: 0; } .links button { flex: 1; height: 36px; padding: 0 6px; font-size: 15px; } footer { display: none; }
 }
+/* four screws, one by one. A screw is small, so a click right beside it counts too. inside.js does the rest */
+.screw { -webkit-tap-highlight-color: #0000; } .screw::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; } @media (pointer: coarse) { .screw::before { inset: -19px; } }
+.screw.loose { --turn: -540deg; }
+.radio.open { z-index: 3; perspective: 320cqw; perspective-origin: 50% 46%; --box: 9% 3.4% 9.8% 3.4%; --round: 4.1cqw; --hinge: 3.4%; }      /* --box: the front between the metal line, that is what swings open */
+.open .front, .open .leaf { transform-origin: var(--hinge) 50%; backface-visibility: hidden; will-change: transform; pointer-events: none; } .open .front { clip-path: inset(var(--box) round var(--round)); }
+.behind, .leaf { position: absolute; inset: 0; } .leaf i, .deep { position: absolute; inset: var(--box); border-radius: var(--round); overflow: hidden; } .deep { background: #140a05; } .deep > * { position: absolute; }
+.leaf i { background: url(img/inside/door.webp) center/cover; box-shadow: inset 0 0 0 .55cqw #f2b705, inset 0 0 0 .8cqw #7a5200, inset 0 0 5cqw #0008; }
+.deep .back { inset: 0; height: auto; background: url(img/inside/back.webp) center/100% 100%; } .deep .dark { inset: 0; background: #0b0502; } .deep .tubes { inset: 0; mix-blend-mode: screen; background: radial-gradient(circle 15cqw at 9.5% 20%, #ff8a2ecc, #ff7a1a33 45%, #0000), radial-gradient(circle 13.5cqw at 92% 60%, #ff8a2ecc, #ff7a1a33 45%, #0000); }
+.deep canvas { left: 0; top: 0; width: 100%; height: 100%; filter: drop-shadow(.6cqw .5cqw .35cqw #000a); } .deep .edge { inset: 0; border-radius: var(--round); box-shadow: inset 0 0 0 .4cqw #2a1608, inset 1.1cqw 1.6cqw 2.7cqw #000d, inset -.6cqw -.5cqw 2cqw #0009; }
+.hello { --w: 44cqw; left: calc(50% - var(--w) / 2); top: calc(var(--w) * -.03); width: var(--w); aspect-ratio: 1384 / 490; background: url(img/inside/sign.webp) center/100% 100%; filter: drop-shadow(.9cqw .9cqw .55cqw #000b); transform-origin: 50% -60%; display: grid; place-items: center; padding-top: calc(var(--w) * .1); font-weight: 600; font-size: calc(var(--w) * .2); line-height: 1; letter-spacing: -.03em; color: var(--ink); }
+@media (max-width: 700px) and (max-aspect-ratio: 1/1) { .radio.open { --box: 5.2% 5% 6% 5%; --round: 6.4cqw; --hinge: 5%; } .deep .back { background-image: url(img/inside/back_up.webp); } .hello { --w: 66cqw; } .deep .tubes { background: radial-gradient(circle 17cqw at 13% 10%, #ff8a2ecc, #ff7a1a33 45%, #0000), radial-gradient(circle 16cqw at 90% 30%, #ff8a2ecc, #ff7a1a33 45%, #0000), radial-gradient(circle 17cqw at 87% 60%, #ff8a2ecc, #ff7a1a33 45%, #0000), radial-gradient(circle 16cqw at 9% 80%, #ff8a2ecc, #ff7a1a33 45%, #0000); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

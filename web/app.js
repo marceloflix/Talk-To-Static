@@ -304,3 +304,13 @@ $("#reset").onclick = async () => {                                          // 
 };
 const wake = () => fetch("/api/warm/brain", { method: "POST" }).catch(() => {});      // the offline brain needs a few seconds to wake up; the others ignore this
 $("#text").addEventListener("focus", wake); wake(); info(); window.bee = { say, silent, listen, disc: () => !!radio?.disc, look: (s, text, clip) => { set(s); shown = s === "playing" ? .09 : 0; if (text) line.textContent = text; if (clip) { air(...brief(clip.show)); goal = pos = station(clip); } $("#hint").hidden = s !== "idle"; }, add, get state() { return state; } };
+
+// ---------- the four screws ----------
+const screws = [...document.querySelectorAll(".screw")], loose = s => s.classList.contains("loose"), tighten = () => screws.forEach(s => s.classList.remove("loose"));
+for (const s of screws) s.addEventListener("click", async () => {
+  if (box.classList.contains("open") || loose(s)) return; s.classList.add("loose");      // the same screw twice does no harm
+  const all = screws.every(loose), late = all && setTimeout(tighten, 15000), inside = await import("./inside.js").catch(() => null); if (!inside) return tighten(); if (!all) return inside.ready(box);
+  if (await inside.open(box)) { clearTimeout(late); tighten(); } });
+const harmless = e => e.type === "pointerdown" ? box.contains(e.target) && !e.target.closest("button, input, label, a") : e.type === "keydown" && e.key?.length > 1;      // a miss on the paint, or Shift
+const other = e => { if (!screws.every(loose) && !harmless(e)) tighten(); };      // one screw after the other: something else in between, and they turn back
+for (const n of ["pointerdown", "keydown", "blur"]) addEventListener(n, other, true); document.addEventListener("visibilitychange", other);

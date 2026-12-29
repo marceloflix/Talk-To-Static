@@ -72,6 +72,10 @@
   </div>
   <h3>Static's ears</h3>
   <div class="pick one"><select id="ears" aria-label="Ears"><option value="chrome">Chrome (your voice goes to Google)</option><option value="laptop">This laptop (private, bit slower)</option></select></div>
+  <div class="own">
+  <h3>Static remembers you</h3>
+  <div class="tell"><p id="you" role="status"></p><button id="forget" type="button" hidden>Forget me</button></div>
+  </div>
   </div>
   <div>
   <div class="own">
@@ -92,6 +96,12 @@
   </div>
   <p id="msg" role="status"></p>
   <button id="close" type="button">Close</button>
+</dialog>
+<dialog id="over" aria-labelledby="overhead" aria-describedby="overtext" tabindex="-1">
+  <h2 id="overhead">Start over?</h2>
+  <p id="overtext">Static forgets this talk.</p>
+  <label id="also" hidden><input type="checkbox"><span>Forget me too<small></small></span></label>
+  <div class="two"><button id="yes" type="button">Start over</button><button id="no" type="button">Cancel</button></div>
 </dialog>
 <dialog id="film" aria-label="The trailer" tabindex="-1"><video controls playsinline preload="none" src="trailer.mp4"></video><button id="cut" type="button">Close</button></dialog>
 <dialog id="how" aria-labelledby="howhead" tabindex="-1">

@@ -33,6 +33,10 @@ PLAN = {
  "OTRR_Theater_Five_Singles": ("Theater Five", "drama", 140, 3, ""), "OTRR_Damon_Runyon_Singles": ("Damon Runyon Theater", "drama", 100, 6, ""), "OTRR_CBS_Radio_Workshop_Singles": ("CBS Radio Workshop", "drama", 60, 4, ""), "OTRR_Dr_Kildare_Singles": ("Dr. Kildare", "drama", 60, 3, ""), "OTRR_2000_Plus_Singles": ("2000 Plus", "drama", 60, 5, ""),
  # NASA, the real press talks of the astronauts, 1965 and 1966: clean voices in a room (the radio from space itself gave 4 clips out of 5 recordings)
  "3304_Gemini_6_Crew-Pre-Flight_News_Conference.wav": ("NASA, the Gemini astronauts", "history", 60, 60, ""), "3095_Gemini_12_Post_Flight_Press_Conference.wav": ("NASA, the Gemini astronauts", "history", 50, 50, ""),
+ # old wisdom: country philosophers, a wise mother, a family with a grandfather
+ "Lum-and-Abner-OTR": ("Lum and Abner", "comedy", 130, 3, ""), "MaPerkins021950": ("Ma Perkins", "drama", 60, 2, ""), "MaPerkins031951": ("Ma Perkins", "drama", 40, 2, ""), "OneMansFamily": ("One Man's Family", "drama", 100, 3, ""),
+ "398b2a93-e5b8-4b6d-9e28-d0c78db6a19f": ("Tony Wons' Scrapbook", "thinker", 14, 14, ""), "470a1d85-747c-4758-b33f-ae5d51846798": ("Tony Wons' Scrapbook", "thinker", 14, 14, ""),
+ "HallmarkPlayhouse500223AutobiographyOfWillRogers": ("Hallmark Playhouse, Will Rogers", "drama", 16, 16, ""), "ac5b24ee-a629-4c75-8f34-8a4c069082d5": ("Scattergood Baines", "comedy", 24, 24, ""),
  # Only old sound, about 1930 to 1965. So no NASA podcast, no NASA radio of the 1980s, no Sears Radio Theater (1979)
 }
 # special cases: only the sound is kept from these films

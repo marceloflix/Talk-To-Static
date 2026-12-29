@@ -185,9 +185,10 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         if p == "/api/status": return self.send(200, status())
         if p == "/api/records": return self.send(200, bee.records.all())
-        if p == "/lib.json": return self.send(200, [*bee.clips.values(), *bee.single.values()])
+        if p == "/lib.json": return self.send(200, [*bee.clips.values(), *bee.funny.values(), *bee.single.values()])
         if p == "/api/family": return self.send(200, door.status())
         if p == "/api/brain": return self.send(200, fetch.status())
+        if p == "/api/you": return self.send(200, {"lines": bee.you.lines()})      # what Static remembers about the owner. Not for guests
         if p == "/api/feed": return self.send(200, feed.status())
         self.file(p)
 
@@ -234,15 +235,18 @@ class H(BaseHTTPRequestHandler):
             with lock: bee.fresh(); talk.end()
             if brain.settings()["model"] == brain.OFFLINE: threading.Thread(target=off.start, daemon=True).start()
             return self.send(200, {})
+        if self.path == "/api/you":                      # Set up > Forget me
+            with lock: bee.you.forget(); bee.known = None
+            return self.send(200, {"lines": bee.you.lines()})
         if self.path == "/api/flag":
             L, how = d.get("ids"), d.get("how"); word = {"bad": "threw", "good": "liked", "": "undid"}.get(how)
             if word is None or not isinstance(L, list) or not 0 < len(L) < 20 or not all(type(i) in (int, str) for i in L): return self.send(400, {"error": "bad request"})
             with lock:
                 for i in L:
                     if isinstance(i, str) and bee.records.mark(i, how): talk.note(**{word: i})      # a record
-                known = {i for i in L if i in bee.clips or i in bee.single or i in flags()}
+                known = {i for i in L if i in bee.clips or i in bee.funny or i in bee.single or i in flags()}
                 if known:
-                    talk.note(**{word: " + ".join((bee.clips.get(i) or bee.single.get(i) or {"text": f"clip {i}"})["text"] for i in L if i in known)}, ids=sorted(known))
+                    talk.note(**{word: " + ".join((bee.clips.get(i) or bee.funny.get(i) or bee.single.get(i) or {"text": f"clip {i}"})["text"] for i in L if i in known)}, ids=sorted(known))
                     if judge(known, how): bee.load(clips())
             return self.send(200, status())
         if self.path == "/api/family":                   # the owner turns the link for the family on or off

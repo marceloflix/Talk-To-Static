@@ -16,10 +16,12 @@ def load(p, af=None, x=None, rate=SR):                      # a file, or a piece
     b = r.stdout
     return np.frombuffer(b, np.int16)
 OPEN = [0]
+def tidy():                                              # every reader and writer leaves its helpers behind: 14,000 threads after a few thousand clips read, 31,000 after 8,054 clips made, and then no program could start any more (2026-12-25 and 27)
+    OPEN[0] += 1
+    if OPEN[0] % 40 == 0: gc.collect()
 def read(p, rate):                                       # a finished clip
     if av is None: return load(p, rate=rate)
-    OPEN[0] += 1
-    if OPEN[0] % 40 == 0: gc.collect()                    # every reader leaves its helpers behind: 14,000 threads after a few thousand clips, and then no program could start any more (2026-12-25)
+    tidy()
     with av.open(p) as c: r = av.AudioResampler("s16", "mono", rate); out = [q.to_ndarray()[0] for f in c.decode(audio=0) for q in r.resample(f)] + [q.to_ndarray()[0] for q in r.resample(None)]
     return np.concatenate(out)
 BAND = "highpass=f=95,lowpass=f=6800"
@@ -38,6 +40,7 @@ def clean(x, nr, nf):
 def write(y, out):
     y = y.astype(np.float32)
     if av is None: subprocess.run(["ffmpeg","-y","-v","error","-f","f32le","-ar",str(SR),"-ac","1","-i","-","-c:a","libopus","-b:a","40k",out],input=y.tobytes(),check=True); return
+    tidy()
     with av.open(out, "w", format="ogg") as c:
         s = c.add_stream("libopus", rate=SR, layout="mono"); s.bit_rate = 40000; f = av.AudioFrame.from_ndarray(np.ascontiguousarray(y)[None], format="flt", layout="mono"); f.sample_rate = SR; f.pts = 0
         for q in [*s.encode(f), *s.encode(None)]: c.mux(q)
@@ -101,7 +104,7 @@ def build(src, lib, cuts, verified=False):
     os.makedirs(f"{lib}/clips", exist_ok=True); memo = f"{lib}/made.json"; old = json.load(open(memo)) if os.path.exists(memo) else {}; tp = f"{lib}/tone.json"; G = {}; t = last = time.time(); done = 0
     def keep_memo(): json.dump(old, open(memo+".new","w")); os.replace(memo+".new", memo)
     for c in cuts: G.setdefault(c["raw"], []).append(c)
-    with ProcessPoolExecutor(int(os.environ.get("CORES", 3)), mp_context=multiprocessing.get_context("fork")) as ex:
+    with ProcessPoolExecutor(int(os.environ.get("CORES", 3)), mp_context=multiprocessing.get_context("fork"), initializer=gc.freeze) as ex:      # freeze: tidy() only looks at what a helper made itself, not at the big lists it was started with
         if os.path.exists(tp): target = np.array(json.load(open(tp)))
         else:                                            # the tone every clip is brought to: the middle of the clean half of a sample
             few = random.Random(2).sample(list(G), min(len(G), 60)); I = [i for q in ex.map(looks, [(src(r), G[r][:8]) for r in few]) for i in q]

@@ -9,7 +9,7 @@
   No copied voices. Every word was really on the air, in the golden days of radio.
 </p>
 
-https://github.com/user-attachments/assets/ac4d5f97-4de7-40e7-a724-d6db046492fb
+https://github.com/user-attachments/assets/b0d44818-96ae-413b-93c4-96e66c4d02f9
 
 ## How it works
 
@@ -20,6 +20,10 @@ https://github.com/user-attachments/assets/ac4d5f97-4de7-40e7-a724-d6db046492fb
 ## What Static can do
 
 <img src=".github/images/can.webp" width="980" alt="Plays old records: just say, play some music! Learns from you: more of this, never again. Fits in your pocket: one link, and it is on your phone.">
+
+- **Remembers you:** your name, your job, your dog. One click on **Forget me**, and it's gone.
+- **Shows its sources:** rest the mouse on a sentence, and a small paper tag names the show, the episode and the year, often with a link to Wikipedia.
+- **Knows the time of day:** say "good night" and see.
 
 ## Try it
 

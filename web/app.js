@@ -1,4 +1,5 @@
 import { Radio, plays } from "./radio.js";
+import { start as tags, tie, untag } from "./tag.js";
 const FLUTE = 2.52;                                                          // degrees between two grooves of the big knob
 const $ = s => document.querySelector(s), box = $(".radio"), line = $("#line"), log = $("#log"), knob = $("#talk"), free = $("#free");
 const post = async (url, d) => { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...d, ...(plays.ogg ? {} : { wav: true }) }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || "Something went wrong"); if (j.snd) radio?.give(j.snd); return j; };
@@ -115,7 +116,7 @@ async function records(m, id, chip, wish) {                                 // y
   }
 }
 const word = async (c, id) => { await radio.load("/clips/" + c.id + ".ogg"); if (id !== turn) return; const p = await radio.play([c], { on: x => show(c, x) }); await new Promise(ok => wait(p.end, ok)); };
-const song = m => ({ id: m.id, text: "\u266a " + m.title, show: m.who, episode: m.year, how: "full", music: m });
+const song = m => ({ id: m.id, text: "\u266a " + m.title, show: m.who, episode: m.year, how: "full", music: m, from: { show: m.who, title: m.title, year: m.year, hear: m.source, record: true } });
 async function music(m, id, chip) {                                        // it plays until it is over, or until you talk, type or press Esc: hush() stops it softly
   set("playing"); air(...brief(m.who)); goal = station({ show: m.who }); line.textContent = `${m.title}, ${m.year}`; line.classList.remove("gone"); chip?.classList.add("on");
   const shut = free.checked ? doorman(id) : null; let whole; try { whole = await radio.record("/music/" + m.id + ".ogg"); } catch (e) { if (id === turn) line.textContent = e.message; } finally { shut?.then(f => f?.()); guard?.(); }
@@ -132,21 +133,21 @@ async function doorman(id) {                                               // ha
 }
 
 // ---------- the conversation ----------
-log.addEventListener("scroll", () => log.toggleAttribute("data-more", log.scrollTop > 3), { passive: true }); new ResizeObserver(() => { log.scrollTop = log.scrollHeight; }).observe(log);      // always at the newest words
+tags($(".paper")); log.addEventListener("scroll", () => log.toggleAttribute("data-more", log.scrollTop > 3), { passive: true }); new ResizeObserver(() => { log.scrollTop = log.scrollHeight; }).observe(log);      // always at the newest words
 const note = $("#notice"), away = e => { if (!note.contains(e.target)) note.hidden = true; }; for (const n of ["pointerdown", "keydown"]) document.addEventListener(n, away, true);      // no clock: it goes when you click, type or talk anywhere else
 function notice(text, undo, keys = undo ? [["Undo", undo]] : []) {           // a small slip above the paper. keys: [word, what it does, crossed out]
   note.replaceChildren(text); note.hidden = false;
   for (const [t, f, out] of keys) { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = f; b.classList.toggle("out", !!out); note.append(b); }
 }
-function pieces(c) {                                                         // his own sentence, cut where one old recording ends and the next begins. The mouse on a piece says where it comes from
+function pieces(c) {                                                         // his own sentence, cut where one old recording ends and the next begins. The mouse on a piece says where it comes from (tag.js)
   const W = c.text.trim().split(/\s+/), n = c.parts.map(p => p.text.trim().split(/\s+/).length), fits = n.reduce((a, b) => a + b, 0) === W.length; let at = 0;
-  return c.parts.flatMap((p, i) => { const s = document.createElement("span"); s.className = "bit"; s.textContent = fits ? W.slice(at, at += n[i]).join(" ") : p.text; s.title = `Hear it again. This piece: ${p.show}`; return i ? [" ", s] : [s]; });
+  return c.parts.flatMap((p, i) => { const s = document.createElement("span"); s.className = "bit"; s.textContent = fits ? W.slice(at, at += n[i]).join(" ") : p.text; tie(s, p.from); return i ? [" ", s] : [s]; });
 }
 function add(who, text, clips) {
   const li = document.createElement("li"); li.className = who;
   if (!clips) li.textContent = text;
   else for (const c of clips) {
-    const s = document.createElement("span"); s.className = "chip " + c.how; const b = document.createElement("button"); b.type = "button"; b.append(...(c.parts ? pieces(c) : [c.text])); b.title = `Hear it again. ${c.show}: ${c.episode}`;
+    const s = document.createElement("span"); s.className = "chip " + c.how; const b = document.createElement("button"); b.type = "button"; b.append(...(c.parts ? pieces(c) : [c.text])); b.setAttribute("aria-label", `Hear it again: ${c.text}`); if (!c.parts) tie(b, c.from);
     b.onclick = async () => { hush(); sound(); const id = ++turn; if (c.music) { await evening(c.music, id, s, ""); if (id === turn) set("idle"); return; } set("playing"); try { const p = await radio.play([{ ...c, how: c.parts ? "build" : "full" }], { on: m => show(c, m) }); if (id === turn) wait(p.end, () => set("idle")); } catch { if (id === turn) { set("idle"); notice("This sound did not come. Try again."); } } };
     const x = document.createElement("button"), y = document.createElement("button"); let how = ""; const out = new Set();      // out: single pieces of his own sentence that you threw away. Your ear decides: x never again, ✓ more often. A second click, or Undo in the notice, takes it back
     const judge = async (to, one) => {                                      // one: only this piece
@@ -272,6 +273,8 @@ async function coming() {                                                  // an
     name = g.name; if ($("#effort").value === name) brains(known); await new Promise(r => setTimeout(r, 1000)); } } catch (x) { $("#msg").textContent = x.message; } fetching = false; info(); }
 $("#get").onclick = async () => { const name = $("#effort").value; $("#msg").textContent = ""; try { known.get = await post("/api/brain", known.get.name === name ? { stop: true } : { get: name }); if (!fetching) coming(); } catch (x) { $("#msg").textContent = x.message; } };
 $("#setup").addEventListener("close", () => { if (known) brains(known); });      // a brain you only looked at is not the one that answers
+const knows = async d => { try { const L = (d ? await post("/api/you", d) : await fetch("/api/you").then(r => r.json())).lines, p = $("#you"); p.textContent = L.length ? L.slice(-2).reverse().join(" ") + (L.length > 2 ? ` And ${L.length - 2} more.` : "") : "Nothing yet. Say your name, or what you do."; p.title = L.join("\n"); $("#forget").hidden = !L.length; } catch { } };      // what lasts about you, also after Reset
+$("#forget").onclick = () => knows({ forget: true });
 const SOUND = /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac|wma|mp4|webm)$/i;
 async function feeding(was) {                                              // new recordings: a folder goes in, checked clips come out (feed.py)
   try { const s = await fetch("/api/feed").then(r => r.json()); $("#feedtext").textContent = s.line || "A folder of old shows. Only clear lines stay."; $("#feed").textContent = s.on ? "Stop" : "Choose"; if (s.on) setTimeout(feeding, 2000, true); else if (was) setTimeout(info, 12000); } catch { }
@@ -313,18 +316,24 @@ function paper(d, shut = false) {
   const flat = () => { clearTimeout(late); A.forEach(a => a.cancel()); box.remove(); d.classList.remove("unfolding"); d.removeEventListener("close", flat); d.fold = null; d.dispatchEvent(new Event("scroll")); }, done = () => { if (shut) d.close(); flat(); }; let late = setTimeout(done, 1500); A[1].onfinish = done; d.addEventListener("close", flat);
   d.fold = () => { if (shut) return done(); shut = true; A.forEach(a => a.reverse()); clearTimeout(late); late = setTimeout(done, 1500); };
 }
-const setup = () => { unfold($("#setup")); if (!document.body.classList.contains("guest")) { family(); if (!$("#feed").disabled) feeding(); } }; $("#open").onclick = setup; $("#close").onclick = () => fold($("#setup"));
+const setup = () => { unfold($("#setup")); if (!document.body.classList.contains("guest")) { family(); knows(); if (!$("#feed").disabled) feeding(); } }; $("#open").onclick = setup; $("#close").onclick = () => fold($("#setup"));
 $("#keyform").onsubmit = async e => { e.preventDefault(); $("#msg").textContent = "Trying the key…"; try { await post("/api/key", { key: $("#key").value }); $("#key").value = ""; $("#msg").textContent = "It works. Static's brain is on."; info(); } catch (x) { $("#msg").textContent = x.message; } };
-$("#ask").onclick = () => unfold($("#how")); $("#gotit").onclick = () => fold($("#how")); for (const d of [$("#setup"), $("#how")]) d.addEventListener("cancel", e => { e.preventDefault(); fold(d); });      // Esc
+$("#ask").onclick = () => unfold($("#how")); $("#gotit").onclick = () => fold($("#how")); for (const d of [$("#setup"), $("#how"), $("#over")]) d.addEventListener("cancel", e => { e.preventDefault(); fold(d); });      // Esc
 const GITHUB = "https://github.com/marceloflix/Talk-To-Static";
 $("#github").onclick = () => GITHUB ? open(GITHUB, "_blank", "noopener") : notice("The GitHub page is not published yet.");
 const film = $("#film video"); $("#trailer").onclick = () => { const was = state; still(); if (was !== "idle" && !line.textContent.trim()) line.textContent = "Say hello."; $("#film").showModal(); film.currentTime = 0; film.play().catch(() => {}); }; $("#film").addEventListener("close", () => film.pause()); $("#cut").onclick = () => $("#film").close();
 for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", e => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.id === "film" ? d.close() : fold(d); });      // a click beside the paper closes it
 if (location.hash === "#setup") setup(); else if (location.hash === "#how") unfold($("#how"));
-$("#reset").onclick = async () => {                                          // start over: the paper is empty, he forgets the talk, and his helpers on this laptop start fresh
-  ear?.abort(); ear = null; turn++; hush(); aired = null; set("idle"); nudged = true; log.replaceChildren(); ideas(); line.classList.remove("gone"); line.textContent = "Say hello."; $("#hint").hidden = false; goal = -60; sound(); radio.tune(ctx.currentTime + 0.05, 0.5, 0.6);
-  try { await post("/api/reset", {}); info(); } catch (e) { line.textContent = e.message; }
+const over = $("#over"), also = $("#also");
+$("#reset").onclick = async () => {                                          // first a small paper that asks. What lasts about you stays, unless you tick it
+  const L = document.body.classList.contains("guest") ? [] : (await Promise.race([fetch("/api/you").then(r => r.json()), new Promise(ok => setTimeout(ok, 400, {}))]).catch(() => ({}))).lines || [];
+  also.firstChild.checked = false; also.hidden = !L.length; if (L.length) also.querySelector("small").textContent = `“${L.at(-1)}”` + (L.length > 1 ? ` and ${L.length - 1} more` : ""); if (!over.open) unfold(over);
 };
+$("#no").onclick = () => fold(over); $("#yes").onclick = () => { fold(over); again(!also.hidden && also.firstChild.checked); };
+async function again(all) {                                                  // start over: the paper is empty, Static forgets the talk, and the helpers on this laptop start fresh
+  ear?.abort(); ear = null; turn++; hush(); aired = null; set("idle"); nudged = true; log.replaceChildren(); untag(); ideas(); line.classList.remove("gone"); line.textContent = "Say hello."; $("#hint").hidden = false; goal = -60; sound(); radio.tune(ctx.currentTime + 0.05, 0.5, 0.6);
+  try { await post("/api/reset", {}); if (all) await post("/api/you", {}); info(); } catch (e) { line.textContent = e.message; }
+}
 const wake = () => fetch("/api/warm/brain", { method: "POST" }).catch(() => {});      // the offline brain needs a few seconds to wake up; the others ignore this
 $("#text").addEventListener("focus", wake); wake(); info(); window.bee = { say, silent, listen, disc: () => !!radio?.disc, look: (s, text, clip) => { set(s); shown = s === "playing" ? .09 : 0; if (text) line.textContent = text; if (clip) { air(...brief(clip.show)); goal = pos = station(clip); } $("#hint").hidden = s !== "idle"; }, add, get state() { return state; } };
 

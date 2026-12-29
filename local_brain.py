@@ -2,6 +2,7 @@
    brain    answers when Google can't be reached, or when you choose "Offline"
    meaning  finds lines that MEAN the same thing, even with other words (always on, uses very little)"""
 import atexit, glob, json, os, secrets, socket, subprocess, threading, time, urllib.request, zlib
+from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.abspath(__file__)); DIR = os.path.join(ROOT, "models"); KEY = secrets.token_hex(16)      # the key: so that no web page can talk to the models
 try: import numpy as np
 except ImportError: np = None
@@ -58,6 +59,7 @@ class Model:
         return json.load(urllib.request.urlopen(q, timeout=timeout))
 
 
+SIX = 6                                                  # so many answers he reads before he picks one
 DRAFTS = 8                                               # so many answers he writes at the same time; Static says the one his clips can really say
 BRAINS = {"qwen": "brain/qwen.gguf", "gemma": "brain/gemma.gguf"}      # you pick one in Set up, get_brain.py downloads it
 WINDOW = 4096                                            # pieces of words he can see at once. The papers allow Qwen 262,144 and Gemma 131,072, but this laptop reads only 180 a second and has a small graphics card
@@ -93,11 +95,14 @@ def read(msgs):
     except Exception: pass
 
 
-def choose(msgs, L, timeout=20):
-    """-> the best of at most 16 answers. He sees them as a list and may only write one letter: wittier than letting him write the line again, and quicker"""
-    A = "ABCDEFGHIJKLMNOP"; L = L[:len(A)]; ask = "\n\n(Which reply fits best as the next line of this talk, answers what was just said and is the funniest?\n" + "\n".join(f"{a}) {t}" for a, t in zip(A, L)) + "\nWrite only the letter.)"
-    out = talk([*msgs[:-1], {**msgs[-1], "content": msgs[-1]["content"]+ask}], 2, timeout, temperature=0, grammar=f"root ::= [{A[:len(L)]}]")[0]
-    return L[A.index(out[0])] if out and out[0] in A[:len(L)] else L[0]
+def choose(msgs, L, trust=None, timeout=20):
+    """-> the best of these answers. He sees them as a list and may only write one letter: wittier than letting him write the line again, and quicker. How sure he is about each letter counts, together with trust (Brain.trust: what else speaks for each answer); only the SIX with the most trust are read at all.
+    Measured with 40 talks and marks from Gemini Neon, 0 to 10, for Qwen: by chance 4.6, he alone 4.8, with trust 5.7. A list of 16, or reading it twice in two orders, is not better and takes a second longer. A mark for every line takes 3 to 5 seconds"""
+    A = "ABCDEFGHIJKLMNOP"; sure = list(trust or [0.]*len(L)); X = sorted(sorted(range(len(L)), key=lambda i: -sure[i])[:SIX])
+    ask = "\n\n(Which reply makes the most sense as a direct answer to what I just said?\n" + "\n".join(f"{a}) {L[i]}" for a, i in zip(A, X)) + "\nWrite only the letter.)"
+    r = brain.post("/v1/chat/completions", {"messages": [*msgs[:-1], {**msgs[-1], "content": msgs[-1]["content"]+ask}], "max_tokens": 1, "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}, "temperature": 0, "logprobs": True, "top_logprobs": 40}, timeout)
+    P = {t["token"].strip(): t["logprob"] for t in reversed(r["choices"][0]["logprobs"]["content"][0]["top_logprobs"])}
+    return L[max(X, key=lambda i: sure[i] + P.get(A[X.index(i)], -15.))]
 
 
 def vectors(texts, timeout=20):
@@ -105,6 +110,12 @@ def vectors(texts, timeout=20):
     r = meaning.post("/v1/embeddings", {"input": ["task: sentence similarity | query: "+t for t in texts]}, timeout)["data"]; V = np.array([d["embedding"] for d in sorted(r, key=lambda d: d["index"])], np.float32)
     V = V[:, :256]                             # the first 256 numbers are as good as all 768, and four times lighter
     return V/np.linalg.norm(V, axis=1, keepdims=True)
+
+
+HANDS = ThreadPoolExecutor(4)
+def closeness(Q, V):
+    """Q @ V.T, ten times quicker on a computer whose numpy has only the plain math library, as on this laptop (1.4 -> 0.12 seconds for 18 sentences and 231,000 rows, the same numbers)"""
+    return np.concatenate(list(HANDS.map(lambda P: np.stack([np.einsum("ij,j->i", P, q) for q in Q]), [V[i:i+16384] for i in range(0, len(V), 16384)])), 1)
 
 
 class Meaning:
@@ -138,7 +149,7 @@ class Meaning:
         """-> for each text the clips that are closest in meaning: [[(id, how close), ...], ...] or None when not ready"""
         if self.V is None or not texts: return None
         ids, V = self.ids, self.V
-        try: S = vectors(list(texts), 3) @ V.T
+        try: S = closeness(vectors(list(texts), 3), V)
         except Exception: return None
         S = 1.032*S - .05                      # on the scale of the search before, so that all limits in brain.py stay right (measured)
         return [[(ids[i], float(s[i])) for i in np.argsort(-s)[:k]] for s in S]

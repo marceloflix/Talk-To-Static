@@ -26,6 +26,7 @@ def ask(x, key, rate="64k", model="gemini-transcribe-1"):
             print("Google says", e.code, "- waiting", why[:170].replace("\n", " ") if e.code == 429 else "", flush=True); time.sleep(min(60, 8 * 2 ** n))
 def ask2(x, key):
     """The second opinion comes from a different Google model."""
+    if os.environ.get("GOOGLE") == "no": raise RuntimeError("Google's second listening is switched off (GOOGLE=no)")      # for a time without internet: everything else is offline
     try: return ask(x, key, "40k", "gemini-3.5-transcribe")                   # only 25 free questions a day
     except RuntimeError as e:
         if "per day" not in str(e): raise
@@ -62,9 +63,12 @@ def hear(raw, key, listen=ask):
                 if not heard: raise RuntimeError(left)
                 print("stopped early:", left, flush=True); break
     return [j for j in J if str(j["id"]) in heard], heard, len(J)-len(heard)
-def prove(lib, C, memo, key, listen=ask2, batch=150):
+def prove(lib, C, memo, key, listen=ask2, batch=150, most=230):
     """Second listening: every finished clip on its own, among strangers. It stays only if Google hears exactly what we think it says."""
-    P = json.load(open(memo)) if os.path.exists(memo) else {}; todo = [c for c in C if str(c["id"]) not in P]; todo = [c for g in range(0, len(todo), 1500) for c in random.Random(4).sample(todo[g:g+1500], len(todo[g:g+1500]))]; left = ""; parts = [todo[g:g+batch] for g in range(0, len(todo), batch)]
+    P = json.load(open(memo)) if os.path.exists(memo) else {}; todo = [c for c in C if str(c["id"]) not in P]; todo = [c for g in range(0, len(todo), 1500) for c in random.Random(4).sample(todo[g:g+1500], len(todo[g:g+1500]))]; left = ""; parts, secs = [], most
+    for c in todo:                                       # most: seconds of sound in one packet. More is over Google's free limit per minute (2026-12-28)
+        if secs >= most or len(parts[-1]) >= batch: parts.append([]); secs = 0
+        parts[-1].append(c); secs += c.get("dur", 2)+1.1
     def one(part):
         x = [decode(f"{lib}/clips/{c['id']}.ogg") for c in part]; pos = []; at = SR//2; y = [np.zeros(SR//2, np.int16)]
         for v in x: pos.append(at/SR); y += [v, np.zeros(int(1.1*SR), np.int16)]; at += len(v)+int(1.1*SR)
@@ -74,7 +78,7 @@ def prove(lib, C, memo, key, listen=ask2, batch=150):
             for f in [ex.submit(one, p) for p in parts[g:g+3]]:
                 try: P.update(f.result())
                 except Exception as e: left = str(e)
-            json.dump(P, open(memo+".new", "w")); os.replace(memo+".new", memo); print(f"second listening: {min((g+3)*batch, len(todo))} of {len(todo)}", flush=True)
+            json.dump(P, open(memo+".new", "w")); os.replace(memo+".new", memo); print(f"second listening: {sum(map(len, parts[:g+3]))} of {len(todo)}", flush=True)
             if left: print("stopped early:", left, flush=True); break
     good, bad = [], []
     for c in C:
@@ -184,7 +188,7 @@ def run(raw, lib, key, listen=ask, listen2=None, say=lambda t: print(t, flush=Tr
             a, b = f"{tmp}/clips/{c['id']}.ogg", f"{lib}/clips/{c['id']}.ogg"; c["verified"] = True; e = c.get("earlier")
             if e:                                        # this one was cut tighter
                 a = recut(tmp, c); end = round(c["voice"][1]-e, 3); c = {**{k: v for k, v in c.items() if k != "earlier"}, "voice": [c["voice"][0], end], "dur": round(end+.02, 3)}
-            shutil.copy(a, b); show.append(c)
+            shutil.copy(a, b+".new"); os.replace(b+".new", b); show.append(c)      # whole or not at all: a pause in the middle left an empty clip (2026-12-27)
         make_clips.save(lib, show)
     mine, extra = [], []
     def passed(X):

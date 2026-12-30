@@ -62,6 +62,9 @@ def watch():
             if now[0] != seen[0] or new and (time.time()-now[1] > 60 or time.time()-new > 900):      # new clips right away; new descriptions when they are finished, or every quarter of an hour
                 with lock: bee.load(clips())
                 seen, new = now, 0; print(f"new clips: {len(bee.clips)} lines, {len(bee.single)} words", flush=True)
+            if bee.voice.ready and brain.settings()["voice"]:      # words that were missing in the talk, and your name: the ears listen to how the stand-in voice says them, when nobody is talking
+                if (n := " ".join(brain.plain(bee.you.name() or ""))) and n not in bee.says: bee.voice.want(n)
+                if bee.voice.wishes and time.time()-ears.last > 15 and not lock.locked(): bee.voice.study()
         except (OSError, ValueError): pass
 
 
@@ -87,7 +90,7 @@ def wish(d): return str(d.get("text", ""))[:400], [str(x) for x in d["had"][:200
 
 def status():
     c = bee.clips.values()
-    return {"faint": random.sample([x["id"] for x in c if x["dur"] > 1.6] or [0], min(12, sum(x["dur"] > 1.6 for x in c) or 1)), "clips": len(c), "words": len({x["text"].lower() for x in bee.single.values()}), "verified": sum(bool(x.get("verified")) for x in c), "key": bool(brain.key()), **brain.settings(), "models": brain.MODELS, "brains": {n: get_brain.gb(n) for n in brain.local_brain.BRAINS}, "get": fetch.status(), "ears": ears.there(), "recordings": os.path.isdir(RAW)}
+    return {"faint": random.sample([x["id"] for x in c if x["dur"] > 1.6] or [0], min(12, sum(x["dur"] > 1.6 for x in c) or 1)), "clips": len(c), "words": len({x["text"].lower() for x in bee.single.values()}), "verified": sum(bool(x.get("verified")) for x in c), "key": bool(brain.key()), **brain.settings(), "models": brain.MODELS, "brains": {n: get_brain.gb(n) for n in brain.local_brain.BRAINS}, "get": fetch.status(), "standin": bool(bee.voice.ready), "ears": ears.there(), "recordings": os.path.isdir(RAW)}
 
 
 class Ears:
@@ -115,6 +118,10 @@ class Ears:
 
 
 ears = Ears()
+def understood(sound):
+    """What the ears hear in a word of the stand-in voice. None: they sleep, or somebody is talking to Static"""
+    if not ears.there() or ears.lock.locked() or ears.p is None or ears.p.poll() is not None: return None
+    return ears.hear(sound).get("text")
 
 
 class Feed:
@@ -193,8 +200,10 @@ class H(BaseHTTPRequestHandler):
         self.file(p)
 
     def file(self, p, more=()):
+        if p.startswith("/clips/made-"):                 # a word of the stand-in voice: it is made here, never saved
+            s = bee.voice.sound(p[7:].split(".")[0]); return self.send(200, s[0], "audio/wav", more) if s else self.send(404, {"error": "not found"})
         base, name = (os.path.join(LIB, "clips"), p[7:]) if p.startswith("/clips/") else (os.path.join(LIB, "music"), p[7:]) if p.startswith("/music/") else (WEB, p.lstrip("/") or "index.html")
-        f = os.path.realpath(os.path.join(base, name)); f, end = os.path.splitext(f); kind = TYPES.get(end); turn = base != WEB and end in (".wav", ".mp3"); f += ".ogg" if turn else end
+        f = os.path.realpath(os.path.join(base, name)); f, end = os.path.splitext(f); kind = TYPES.get(end); turn = end in (".wav", ".mp3") and not os.path.isfile(f + end); f += ".ogg" if turn else end
         if not f.startswith(os.path.realpath(base) + os.sep) or not kind or not os.path.isfile(f): return self.send(404, {"error": "not found"})
         b = other(f, end) if turn else open(f, "rb").read(); self.send(200, b, kind, more) if b else self.send(404, {"error": "not found"})
 
@@ -243,7 +252,7 @@ class H(BaseHTTPRequestHandler):
             if word is None or not isinstance(L, list) or not 0 < len(L) < 20 or not all(type(i) in (int, str) for i in L): return self.send(400, {"error": "bad request"})
             with lock:
                 for i in L:
-                    if isinstance(i, str) and bee.records.mark(i, how): talk.note(**{word: i})      # a record
+                    if isinstance(i, str) and (bee.voice.mark(i, how) or bee.records.mark(i, how)): talk.note(**{word: bee.voice.known.get(i, [i])[0]})      # a made word, or a record
                 known = {i for i in L if i in bee.clips or i in bee.funny or i in bee.single or i in flags()}
                 if known:
                     talk.note(**{word: " + ".join((bee.clips.get(i) or bee.funny.get(i) or bee.single.get(i) or {"text": f"clip {i}"})["text"] for i in L if i in known)}, ids=sorted(known))
@@ -268,6 +277,7 @@ class H(BaseHTTPRequestHandler):
             except (ValueError, OSError) as e: return self.send(400, {"error": str(e)})
             return self.send(200, fetch.status())
         if self.path == "/api/feed": feed.start() if d.get("go") else feed.stop(); return self.send(200, feed.status())
+        if self.path == "/api/settings" and "voice" in d: brain.save_voice(d["voice"]); return self.send(200, status())
         if self.path == "/api/settings":
             try: brain.save_settings(d.get("model"), d.get("effort"))
             except (ValueError, TypeError) as e: return self.send(400, {"error": str(e)})
@@ -284,6 +294,7 @@ class Guest(H):
     def carry(self, r, wav=False):
         """The sounds travel inside the answer (snd): a guest far away would lose another trip there and back to ask for them"""
         def one(i):
+            if str(i).startswith("made-"): s = bee.voice.sound(i); return s and base64.b64encode(s[0]).decode()
             try: f = os.path.join(LIB, "clips", f"{int(i)}.ogg"); b = other(f, ".wav") if wav else open(f, "rb").read(); return b and base64.b64encode(b).decode()
             except (OSError, ValueError): return None    # then the page asks for it itself
         ids = [x["id"] for c in [*(r.get("play") or []), r.get("clip"), (r.get("music") or {}).get("after")] if c for x in c.get("parts") or [c]]
@@ -330,7 +341,7 @@ class Guest(H):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))      # when the app is stopped, its helpers stop too
-    threading.Thread(target=watch, daemon=True).start()
+    bee.voice.ears = understood; threading.Thread(target=bee.voice.there, daemon=True).start(); threading.Thread(target=watch, daemon=True).start()      # the stand-in voice is built the first time (3 seconds)
     s = status(); print(f"Static is on the air: http://localhost:{PORT}   ({s['clips']} clips, {'Gemini brain' if s['key'] else 'simple brain, no key yet'})", flush=True)
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT+1), Guest).serve_forever, daemon=True).start()      # only the link program reaches this door
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()

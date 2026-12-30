@@ -1,5 +1,6 @@
 import { Radio, plays } from "./radio.js";
 import { start as tags, tie, untag } from "./tag.js";
+import * as keys from "./keys.js";
 const FLUTE = 2.52;                                                          // degrees between two grooves of the big knob
 const $ = s => document.querySelector(s), box = $(".radio"), line = $("#line"), log = $("#log"), knob = $("#talk"), free = $("#free");
 const post = async (url, d) => { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...d, ...(plays.ogg ? {} : { wav: true }) }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || "Something went wrong"); if (j.snd) radio?.give(j.snd); return j; };
@@ -82,7 +83,7 @@ async function reaction(text, id, h) {                                      // h
 async function say(text, alone, byEar) {
   text = text.trim(); if (!text && !alone) return set("idle");
   hush(); sound(); $("#hint").hidden = true; const id = ++turn; if (!alone) { note.hidden = true; add("you", text); nudged = false; } $("#try").replaceChildren(); line.textContent = "\u00a0"; line.classList.remove("gone"); set("thinking");
-  const h = { at: ctx.currentTime + (++since > 2 ? 5 : 8) }, quick = free.checked && !alone && !document.body.classList.contains("guest") ? await reaction(text, id, h) : ""; if (id !== turn) return; if (!quick) searching(id, h);      // "just a moment" only after 5 seconds, and not every time
+  const h = { at: ctx.currentTime + (++since > 2 ? 6.5 : 8) }, quick = free.checked && !alone && !document.body.classList.contains("guest") ? await reaction(text, id, h) : ""; if (id !== turn) return; if (!quick) searching(id, h);      // "just a moment" only after 6.5 seconds, and not every time
   wait(h.at - .7, async () => { if (h.said) return; const c = (await post("/api/hold", {}).catch(() => 0)).clip; if (!c || id !== turn) return; await radio.load("/clips/" + c.id + ".ogg"); h.clip = c; });
   try {
     const r = await post("/api/say", { ...(alone ? { silent: true } : { text, heard: !!byEar }), quick, more: $("#more").checked }); if (id !== turn) return; if (r.do) obey(r.do);
@@ -245,8 +246,8 @@ function listen() {
   line.classList.remove("gone"); line.textContent = "I'm listening."; set("listening"); try { ear.start(); } catch { set("idle"); }
 }
 let down = 0;
-const press = e => { if (e.button) return; e.preventDefault?.(); if (state === "listening") { holding = false; ear?.stop(); return; } holding = e.type; spoken = false; down = Date.now(); listen(); };
-const release = () => { if (!holding) return; holding = false; const t = Date.now() - down; if (t > (spoken ? 350 : 1000)) setTimeout(() => ear?.stop(), 250); };   // you held it: letting go sends. A click (also a slow one, before you say anything): he listens until you stop talking, or until you click again
+const press = e => { if (e.button) return; e.preventDefault?.(); keys.down("big"); if (state === "listening") { holding = false; ear?.stop(); return; } holding = e.type; spoken = false; down = Date.now(); listen(); };
+const release = () => { keys.up(); if (!holding) return; holding = false; const t = Date.now() - down; if (t > (spoken ? 350 : 1000)) setTimeout(() => ear?.stop(), 250); };   // you held it: letting go sends. A click (also a slow one, before you say anything): he listens until you stop talking, or until you click again
 addEventListener("blur", () => { holding = false; }); knob.addEventListener("pointermove", e => { if (!e.buttons && holding === "pointerdown") holding = false; });      // the browser asked for the microphone and swallowed your letting go: then it was a click
 box.addEventListener("contextmenu", e => e.preventDefault());      // a long press on a phone opens no menu
 knob.addEventListener("pointerdown", e => { knob.setPointerCapture(e.pointerId); press(e); }); knob.addEventListener("pointerup", release); knob.addEventListener("pointercancel", release);
@@ -274,10 +275,12 @@ function turnable(id, first, use, done) {                                  // tu
 turnable("volume", 75, v => { radio.volume = v; });
 { const n = $("#noise"); n.value = localStorage.noise ?? 50; n.oninput = () => { localStorage.noise = n.value; if (radio) radio.noise = n.value / 100; }; n.onchange = () => { if (state === "idle") { sound(); radio.tune(ctx.currentTime + 0.05, 0.6, 1); } }; }      // let go, and you hear how it sounds
 free.checked = localStorage.free === "1"; free.onchange = () => { localStorage.free = free.checked ? "1" : "0"; if (!free.checked) { guard?.(); if (state === "listening" && !holding) { still(); line.textContent = "\u00a0"; } } else if (radio?.disc) doorman(turn); };      // off is off: also the microphone that listens through the music
+$("#keys").checked = !keys.quiet(); keys.start(sound, () => +$("#volume").value);      // the sounds of the controls (keys.js)
 $("#more").checked = localStorage.talks !== "0"; $("#more").onchange = e => { localStorage.talks = e.target.checked ? "1" : "0"; };
 async function info(note) {
   const s = await fetch("/api/status").then(r => r.json()); if (s.guest) guest(s); faint = s.faint?.[0] ? s.faint : []; $("#info").textContent = note || `${s.clips} clips${s.words ? ` and ${s.words} words` : ""}${s.verified ? ` · ${s.verified} checked` : " · not checked yet"} · ${s.guest ? "you are Static's guest" : s.key || s.model === "offline" ? s.models[s.model].name + (s.model === "offline" ? ", " + EFFORT[s.effort] : "") : Object.values(s.brains).includes(0) ? "Offline" : "simple brain"}`;
   const n = x => x.toLocaleString("en-US"); $("#crate").textContent = `${n(s.clips)} clips, ${n(s.words)} words`; offline = s.ears; $("#ears").disabled = !s.ears; if (s.guest) return s;
+  $("#standin").hidden = !s.standin; $("#voice").checked = s.voice;          // the stand-in voice for missing words: only when this computer can make it
   if (document.activeElement !== $("#model") && document.activeElement !== $("#effort") && $("#get").hidden) brains(s); if (s.get.name && !fetching) coming();
   if (s.key) { $("#keyhead").textContent = "Gemini key"; $("#keytext").textContent = "Your key is saved on this computer. Paste a new one only if you want to change it."; } return s;
 }
@@ -294,6 +297,7 @@ function brains(s, pick = s.get.name ? { model: "offline", effort: s.get.name } 
   const name = $("#effort").value, gb = off ? s.brains[name] : 0, now = off && s.get.name === name, b = $("#get"); b.hidden = !gb && !now; b.textContent = now ? "Stop" : "Download";
   $("#about").textContent = now ? s.get.part < 100 ? `${EFFORT[name]} is coming: ${s.get.part}% of ${s.get.gb}\u00a0GB.` : `${EFFORT[name]} is nearly ready…` : gb ? `Not on this computer yet. ${gb}\u00a0GB, only once.` : gb === null ? "There is no offline brain for this kind of computer." : m.about + (off ? "." : ". Higher effort means a longer wait.");
 }
+$("#voice").onchange = async e => { try { await post("/api/settings", { voice: e.target.checked }); } catch (x) { $("#msg").textContent = x.message; e.target.checked = !e.target.checked; } };
 $("#model").onchange = $("#effort").onchange = async () => {
   const model = $("#model").value; let effort = $("#effort").value; $("#msg").textContent = ""; if (model === "offline" && !(effort in known.brains)) effort = known.small;
   if (model === "offline" && known.brains[effort] !== 0) return brains(known, { model, effort });      // first the Download button, Static keeps the brain that works

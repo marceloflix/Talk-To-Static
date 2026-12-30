@@ -7,7 +7,7 @@
 <title>Talk to Static</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='7' width='28' height='19' rx='4' fill='%23f6b90a'/><circle cx='21' cy='16.500' r='6.500' fill='%23171512'/><path d='M7 12v9M10.500 12v9M14 12v9' stroke='%23171512' stroke-width='1.800'/></svg>">
 <link rel="preload" href="fonts/dial.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="radio.js"><link rel="modulepreload" href="room.js">
+<link rel="modulepreload" href="radio.js"><link rel="modulepreload" href="keys.js"><link rel="modulepreload" href="room.js">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -87,6 +87,10 @@
   <div class="pick one"><select id="after"><option value="soon">Show my words, send after 3 seconds</option><option value="wait">Show my words, wait until I press Send</option><option value="now">Send at once</option></select></div>
   <h3><label for="noise">Radio noise between the clips</label></h3>
   <div class="slide"><span>Soft</span><input type="range" id="noise" min="0" max="100" value="50"><span>Strong</span></div>
+  <div class="flips">
+  <div><h3 id="keyshead">Button sounds</h3><span class="slot"><input type="checkbox" id="keys" aria-labelledby="keyshead" aria-describedby="keystext"><i></i></span><p id="keystext">Like a real radio.</p></div>
+  <div class="own" id="standin" hidden><h3 id="voicehead">Stand-in voice</h3><span class="slot"><input type="checkbox" id="voice" aria-labelledby="voicehead" aria-describedby="voicetext"><i></i></span><p id="voicetext">Says missing words.</p></div>
+  </div>
   <div class="own">
   <h3>Feed Static</h3>
   <div class="tell"><p id="feedtext" role="status"></p><button id="feed" type="button">Choose</button></div>

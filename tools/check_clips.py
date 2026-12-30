@@ -13,16 +13,16 @@ def decode(p):
     if b.returncode or not b.stdout: raise OSError(f"could not read {p}: {b.stderr.decode(errors='replace')[:120]}")
     b = b.stdout
     return np.frombuffer(b, np.int16)
-def ask(x, key, rate="64k", model="gemini-transcribe-1"):
+def ask(x, key, rate="64k", model="gemini-transcribe-1", tries=7):
     mp3 = make_clips.patient(["ffmpeg","-v","error","-threads","1","-f","s16le","-ar",str(SR),"-ac","1","-i","-","-b:a",rate,"-f","mp3","-"],input=x.tobytes(),capture_output=True,check=True).stdout
     body = {"model":model,"store":False,"input":[{"type":"audio","data":base64.b64encode(mp3).decode(),"mime_type":"audio/mp3"}],
             "generation_config":{"transcription_config":{"language_codes":["en-US"],"mode":{"type":"verbatim","timestamp_granularities":["word"]}}}}
     q = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions", json.dumps(body).encode(), {"Content-Type":"application/json","x-goog-api-key":key})
-    for n in range(7):                                   # Google is sometimes overloaded for a few minutes: be patient
+    for n in range(tries):                                   # Google is sometimes overloaded for a few minutes: be patient
         try: return words(json.load(urllib.request.urlopen(q, timeout=120)))
         except urllib.error.HTTPError as e:
             why = e.read().decode(errors="replace")[:300]
-            if e.code not in (429, 500, 503) or n == 6 or "per day" in why: raise RuntimeError(f"Google answered {e.code}: {why}")
+            if e.code not in (429, 500, 503) or n == tries-1 or "per day" in why: raise RuntimeError(f"Google answered {e.code}: {why}")
             print("Google says", e.code, "- waiting", why[:170].replace("\n", " ") if e.code == 429 else "", flush=True); time.sleep(min(60, 8 * 2 ** n))
 def ask2(x, key):
     """The second opinion comes from a different Google model."""
@@ -182,13 +182,15 @@ def run(raw, lib, key, listen=ask, listen2=None, say=lambda t: print(t, flush=Tr
     old = had(found, cuts, (saved(memo), saved(f"{raw}/proof.json"), saved(f"{raw}/proof_even.json"))); say(f"{len(found)} possible clips, {len(cuts)} chosen, {len(old)} more that passed before"); cuts = old + cuts
     tmp = f"{raw}/../finished"
     C = make_clips.build(src.get, tmp, cuts); say(f"Listening again to {len(C)} finished clips...")
-    def store(good):
+    def store(good, last=False):
         os.makedirs(f"{lib}/clips", exist_ok=True); show = []
         for c in good:
             a, b = f"{tmp}/clips/{c['id']}.ogg", f"{lib}/clips/{c['id']}.ogg"; c["verified"] = True; e = c.get("earlier")
             if e:                                        # this one was cut tighter
                 a = recut(tmp, c); end = round(c["voice"][1]-e, 3); c = {**{k: v for k, v in c.items() if k != "earlier"}, "voice": [c["voice"][0], end], "dur": round(end+.02, 3)}
             shutil.copy(a, b+".new"); os.replace(b+".new", b); show.append(c)      # whole or not at all: a pause in the middle left an empty clip (2026-12-27)
+        if not last and os.path.exists(f"{lib}/clips.json"):      # in the middle of the work nothing goes away: on 30 December the library was a quarter smaller for an hour, and the app forgot those lines
+            have = {c["id"] for c in show}; show += [c for c in json.load(open(f"{lib}/clips.json", encoding="utf-8")) if c["id"] not in have and os.path.exists(f"{lib}/clips/{c['id']}.ogg")]
         make_clips.save(lib, show)
     mine, extra = [], []
     def passed(X):
@@ -220,7 +222,7 @@ def run(raw, lib, key, listen=ask, listen2=None, say=lambda t: print(t, flush=Tr
     ok = {c["id"] for c in mine}
     good, bad, left2 = prove(tmp, [c for c in C if c["id"] not in ok], f"{raw}/proof.json", key, listen2 or (ask2 if listen is ask else listen))
     good = mine + good
-    if good: store(good)
+    if good: store(good, True)
     json.dump(bad, open(f"{raw}/rejected.json","w"), indent=0, ensure_ascii=False); kinds = lambda k: [c for c in good if c["kind"] == k]
     print(f"{len(src)} recordings -> {len(kinds('line'))} sentences, {len(kinds('word'))} word clips ({len({' '.join(harvest.plain(c['text'])) for c in kinds('word')})} different words) and {len(kinds('piece'))} short pieces passed both listenings, {len(bad)} thrown out" + (f", still to do: {left} recordings, {left2} clips" if left or left2 else "")); return good, bad, left+left2
 if __name__ == "__main__":

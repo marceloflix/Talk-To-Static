@@ -5,7 +5,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 ENV = os.path.join(ROOT, ".env")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from plain import plain
-import hello, jokes, judge, local_brain, memory, records, sources
+import countdown, hello, jokes, judge, knows, local_brain, memory, records, sources
 SETTINGS = os.path.join(ROOT, "settings.json")
 # from the cheapest to the best, all free with a normal Gemini key
 MODELS = {
@@ -206,6 +206,17 @@ local_brain.use(settings()["small"])
 # somebody starts, stops and starts again: "I Oh, just a minute", "You You look tired"
 SLIP = re.compile(r"(^|[.!?] )(I|You|He|She|We|They|It|The|A|What|That) (Oh|Well|No|Yes|I|I'm|I'll|You|He|She|We|They|It|What|That|The)\b(?! ?-)|\b(\w+),? \4 \4\b|(?i:\b(uh|um|er|uhm)\b(?!-))|\b\w \w \w \w\b", 0)
 LINES = []                                                # open connections to Google
+COUNT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "library", "asked.txt")
+
+
+def day(t=None): return time.strftime("%Y-%m-%d", time.gmtime((time.time() if t is None else t) - 8*3600))      # Google's day starts at midnight in California
+
+
+def tally(model):
+    """Google does not tell how many of the free questions are left today, so every question is counted here. Only today's"""
+    try:
+        with open(COUNT, "a" if os.path.exists(COUNT) and day(os.path.getmtime(COUNT)) == day() else "w", encoding="utf-8") as f: f.write(f"{day()} {model} 1\n")
+    except OSError: pass
 
 
 def gemini(system, text, k, schema=None, timeout=9, model="gemini-3.5-flash-lite", effort="minimal"):
@@ -223,6 +234,7 @@ def gemini(system, text, k, schema=None, timeout=9, model="gemini-3.5-flash-lite
         except (http.client.HTTPException, ConnectionError, OSError) as e:
             c.close()
             if not old or isinstance(e, TimeoutError): raise
+    tally(model)                                         # a "busy" probably counts too
     if a.status != 200: c.close(); raise urllib.error.HTTPError(URL, a.status, d.decode(errors="replace")[:600], a.headers, None)
     LINES.append(c); r = json.loads(d)
     return "".join(c.get("text", "") for s in r.get("steps", []) if s.get("type") == "model_output" for c in s.get("content", []) if c.get("type") == "text")
@@ -292,13 +304,14 @@ class Brain:
         for c in clips:                                  # everything short that can be glued: words, pieces and very short lines of made-up stories
             w = plain(c["text"])
             if c.get("kind") in ("word", "piece") or len(w) in (2, 3, 4) and c.get("group") not in ("thinker", "history", "talk"): self.says.setdefault(" ".join(w), []).append(c)
-        clips = [c for c in clips if c.get("kind") not in ("word", "piece") and not SLIP.search(c["text"])]
+        self.extra = {c["id"]: c for c in clips if c.get("kind") == "trick"}      # only for one special moment (countdown.py)
+        clips = [c for c in clips if c.get("kind") not in ("word", "piece", "trick") and not SLIP.search(c["text"])]
         only = self.jokes.lines() if self.jokes else set(); same = {core(c["text"]) for c in clips if c["id"] in only}      # a joke comes only when somebody asks for one: its punch line, from any show, is never a normal answer
         self.funny = {c["id"]: c for c in clips if c["id"] in only}; clips = [c for c in clips if core(c["text"]) not in same]
         self.clips = {c["id"]: c for c in clips}
         self.holds = [c["id"] for c in clips if HOLD.search(c["text"]) and len(c["text"].split()) < 10 and c["dur"] < 2.6 and c.get("group") not in ("thinker", "history", "talk")]
         self.quick = {k: [c["id"] for c in clips if c["dur"] < 2.2 and c.get("group") not in ("thinker", "history", "talk") and c["text"].strip().lower() in {t.lower() for t in L}] for k, (L, _) in REACT.items() if k}
-        self.same = {c["id"]: core(c["text"]) for c in [*clips, *self.funny.values()]}; self.rest = min(60, max(6, len(clips)//4))      # rest: so many other lines come first
+        self.same = {c["id"]: core(c["text"]) for c in [*clips, *self.funny.values(), *self.extra.values()]}; self.rest = min(60, max(6, len(clips)//4))      # rest: so many other lines come first
         low = {w.strip(".,?!'\"") for c in clips for w in c["text"].split()[1:] if w[:1].islower()}; self.calls = {c["id"] for c in clips if any(m[1] or m[2].lower() not in low for m in CALLS.finditer(c["text"]))}      # lines that call you by somebody else's name
         self.tags = {}
         for c in clips:
@@ -520,16 +533,16 @@ class Brain:
         return [text] + ([f"{before.rstrip('.!?')}. {text}"] if before and (len(plain(text)) < 6 or re.search(r"(?i)\b(it|that|they|them|he|she|there|this|one)\b", text)) else [])
 
     # ---------- the two brains ----------
-    def ask(self, system, text, k, schema, quick=False, most=99, soon=2.2):
-        now = {"model": "gemini-3.5-flash-lite", "effort": "minimal"} if quick else self.setting(); tries = [(now["model"], now["effort"])] + [(m, MODELS[m]["effort"][0]) for m in MODELS if m not in (now["model"], OFFLINE) and not self.guest and not (quick and m == "gemini-helium")]      # Helium has only 20 free questions a day: never for the quick first step
+    def ask(self, system, text, k, schema, quick=False, most=99, soon=2.2, light=False):
+        now = {"model": "gemini-3.5-flash-lite", "effort": "minimal"} if quick else self.setting(); now = {**now, "effort": MODELS[now["model"]]["effort"][0]} if light else now; tries = [(now["model"], now["effort"])] + [(m, MODELS[m]["effort"][0]) for m in MODELS if m not in (now["model"], OFFLINE) and not self.guest and not (quick and m == "gemini-helium")]      # Helium has only 20 free questions a day: never for the quick first step
         fast = "gemini-3.5-flash-lite"; tired = lambda m: time.time() < self.busy.get(m, 0); tries.sort(key=lambda t: tired(t[0]) and not t[0] == fast == now["model"]); tries = [t for t in tries if time.time() > self.empty.get(t[0], 0)] or tries[:1]      # overloaded a moment ago: last (Flash-Lite not, when he is the main brain: he says no at once, and a moment later he answers again; the bigger ones hang). Nothing left today: not at all
-        if now["model"] == fast and not quick and tries[0][0] == fast: tries.insert(1, tries[0])      # normally Google needs 1 to 1.5 seconds, but now and then 4 or more, by bad luck: then the same question starts a second time (soon), and the first answer wins
+        if now["model"] == fast and not quick and tries[0][0] == fast: tries.insert(1, tries[0])      # normally Google needs 1 to 1.5 seconds, but now and then 4 or more, by bad luck: then the same question starts a second time (soon), and the first answer wins. Only at "minimal": with more effort he always needs longer than that, and every question went out twice (2026-12-29)
         # The first model gets a head start. If it is slow or busy the next one starts too, and the first good answer wins.
         box, live, err, again, end = queue.Queue(), 0, None, [], time.time() + min(most, PATIENCE[tries[0][1]] + 1)
         def go(m, e):
             try: box.put((m, json.loads(gemini(system, text, k, schema, max(1, end-time.time()), m, e)), None))
             except Exception as x: box.put((m, None, x))
-        wait = [min(1.0, HEAD.get(e, 4)) if tired(m) or m != now["model"] else HEAD.get(e, 4) for m, e in tries]; wait[0] = soon if len(tries) > 1 and tries[0] == tries[1] else wait[0]      # one that was busy, or only helps out, gets no long head start
+        wait = [min(1.0, HEAD.get(e, 4)) if tired(m) or m != now["model"] else HEAD.get(e, 4) for m, e in tries]; wait[0] = soon if len(tries) > 1 and tries[0] == tries[1] and tries[0][1] == "minimal" else wait[0]      # one that was busy, or only helps out, gets no long head start
         while tries or live:
             if tries: m, e = tries.pop(0); threading.Thread(target=go, args=(m, e), daemon=True).start(); live += 1
             try: m, out, x = box.get(timeout=max(.05, min(wait.pop(0) if tries and wait else 70, end-time.time())))
@@ -660,7 +673,7 @@ class Brain:
             if play: out.setdefault(" ".join(self.words_of(p) for p in play), play)
         return out, like
 
-    def words_of(self, p): return p["say"] if p["how"] == "build" else self.clips[p["id"]]["text"]
+    def words_of(self, p): return p["say"] if p["how"] == "build" else (self.clips.get(p["id"]) or self.extra[p["id"]])["text"]
 
     def think_new(self, text, fumble, asking=False):
         """The offline brain on this laptop: he writes several short answers, the ones his clips can say stay, old lines that fit come next to them, and he picks the best"""
@@ -720,7 +733,7 @@ class Brain:
         T = list(C); marks = []
         if len(T) > 1:
             self.rng.shuffle(T); kind = "The radio is in the mood to talk: a reply of 3 or 4 sentences that belong together gets 2 more than a short one." if self.more else "Short is good."
-            try: self.cost += 1; marks = self.ask(JUDGES, JUDGE % (talk, note, "\n".join(f"{n}. {t}" for n, t in enumerate(T, 1)), kind), k, MARKS, most=max(2.5, 7.5-time.time()+go) if self.setting()["effort"] == "minimal" else 99, soon=1.3)["marks"]
+            try: self.cost += 1; marks = self.ask(JUDGES, JUDGE % (talk, note, "\n".join(f"{n}. {t}" for n, t in enumerate(T, 1)), kind), k, MARKS, most=max(2.5, 7.5-time.time()+go) if self.setting()["effort"] == "minimal" else 99, soon=1.3, light=True)["marks"]      # giving marks never needs the bigger effort: that made every answer wait twice: 7 to 12 seconds
             except Exception as e:                       # nobody is free to judge: the first reply that is complete
                 if getattr(e, "code", 0) in (400, 401, 403): raise
         if len(marks) == len(T): say = max(zip(T, marks), key=lambda x: x[1] - C[x[0]][1] + (.5 if asking and x[0].endswith("?") else 0))[0]
@@ -774,13 +787,15 @@ class Brain:
         try: yield
         finally: talk.update({x: getattr(self, x) for x in blank()}); self.__dict__.update(mine)
 
-    def reply(self, text, silent=False, more=False):
-        """silent: the person said nothing for a while, so he starts by himself. more: he likes to talk (never when somebody is sad: then he listens)"""
-        text = SILENCE if silent else re.sub(r"\s+", " ", text).strip()[:400]; k = key(); self.sad = CARE and (self.sad if silent else bool(SAD.search(text))); self.more = more and not self.sad; fumble = self.may_fumble(text); asking = self.may_ask(text); self.asks, self.meant = [], []; t = time.time(); brain, note = "simple", ""
+    def reply(self, text, silent=False, more=False, heard=False):
+        """silent: the person said nothing for a while, so he starts by himself. more: he likes to talk (never when somebody is sad: then he listens). heard: the words came from the microphone"""
+        text = SILENCE if silent else re.sub(r"\s+", " ", text).strip()[:400]; text = self.you.right(text) if heard and not self.guest else text; k = key(); self.sad = CARE and (self.sad if silent else bool(SAD.search(text))); self.more = more and not self.sad; fumble = self.may_fumble(text); asking = self.may_ask(text); self.asks, self.meant = [], []; t = time.time(); brain, note = "simple", ""
         play = mood = meaning = None
         if not silent and (o := records.order(text, self.history[-1] if self.history else "")): return self.obey(text, *o, t)
         if not silent and not self.sad and self.records and self.records.wants(text, self.history[-1] if self.history else ""): return self.music(text, t)
         if not silent and not self.sad and self.jokes and self.jokes.wants(text, self.history[-1] if self.history else "") and (L := self.jokes.pick({**self.clips, **self.funny}, lambda i: self.ago(i) + self.rng.random())): return self.joke(text, L, t)
+        if not silent and not self.guest and (W := knows.wants(text)) and (play := self.tell(W)): return self.at_once(text, play, "you", t)
+        if not silent and countdown.wants(text) and (play := self.count_down()): return self.at_once(text, play, "countdown", t)
         away = 0 if self.guest or not self.seen else (t-self.seen)/86400
         if not self.guest: self.seen = t
         self.away = away if not self.history and away >= 3 else self.away if self.history else 0
@@ -814,10 +829,14 @@ class Brain:
         else: self.quiet += 1
         self.remember(play)
         self.learn("(says nothing)" if silent else text, " / ".join(said(p) + (" (slipped away)" if p["how"] == "drift" else "") for p in play))
-        if not silent and not self.guest: self.you.learn(text, not brain.startswith("Offline"))
-        return {"play": [{"id": 0, "how": "build", "text": p["say"], "show": "Glued together", "episode": ", ".join(dict.fromkeys(c["show"] for c in p["parts"])), "parts": [card(c) for c in p["parts"]]} if p["how"] == "build"
-                         else {**card(self.clips[p["id"]]), "how": p["how"]} for p in play],
+        if not silent and not self.guest: self.you.learn(text, not brain.startswith("Offline"), heard)
+        return {"play": [self.full(p) for p in play],
                 "mood": mood, "meaning": meaning, "brain": brain, "note": note, "took": round(time.time() - t, 2)}
+
+    def full(self, p):
+        """What the page gets of one thing he plays"""
+        if p["how"] != "build": return {**card(self.clips.get(p["id"]) or self.extra[p["id"]]), "how": p["how"]}
+        return {"id": 0, "how": "build", "text": p["say"], "show": "Glued together", "episode": ", ".join(dict.fromkeys(c["show"] for c in p["parts"])), "parts": [card(c) for c in p["parts"]], **({"beat": p["beat"]} if "beat" in p else {})}
 
     def obey(self, text, do, L, t):
         """A simple order ("louder", "stop the music"): the page does it, he answers with one real line. No brain, no waiting"""
@@ -843,6 +862,28 @@ class Brain:
     def forget_me(self, text, t):
         """"Forget me": what lasts about you is gone, and this talk too"""
         self.you.forget(); self.fresh(); r = self.obey(text, None, FORGOT, t); self.history, self.past = [], []; return r
+
+    def at_once(self, text, play, what, t):
+        """An answer without any brain and without any question to Google"""
+        self.quiet += 1; self.calm += 1; self.remember(play); self.learn(text, " / ".join(self.words_of(p) for p in play))
+        return {"play": [self.full(p) for p in play], "mood": "happy", "meaning": what, "brain": what, "note": "", "took": round(time.time() - t, 2)}
+
+    def tell(self, W):
+        """What Static knows about you (knows.py): "Your name is" + the name, in as few pieces as possible. None when a word is missing"""
+        L = self.you.lines(); by = {x["place"]: x["text"] for x in self.you.L}; play = []; shuffled = lambda *x: self.rng.sample(x, len(x))
+        for w in W:
+            ways = []
+            if w == "name" and (n := self.you.name()): ways = [a+n for a in shuffled("Your name is ", "You're ", "You are ")]
+            if w == "job" and (j := knows.job([by["job"]] if "job" in by else [x for x in L if re.search(r"(?i)\bdj\b", x)])): what, a = j; a = "" if not a else "an " if what[0].lower() in "aeiou" else "a "; ways = [f"{y}{a}{what}" for y in (shuffled("You're ", "You are ") if a else ["You work "])] + (["You're a disc jockey"] if what == "DJ" else []); self.rng.shuffle(ways)
+            if w == "age" and (y := knows.age(L)): ways = [f"{a}{y} years old" for a in shuffled("You're ", "You are ")]
+            ways = [(x+".", P) for x in ways if (P := self.build(x, False))]
+            if not ways: return None
+            say, P = min(ways, key=lambda x: (self.n - self.when.get(core(x[0]), -10**6) <= self.rest, len(x[1]))); play.append({"id": 0, "how": "build", "say": say, "parts": P})      # not the same words as a moment ago
+        return play
+
+    def count_down(self):
+        """Ten to one: once in old words of his own, once the real thing from 1966 (countdown.py)"""
+        L = countdown.ways(self); return min(L, key=lambda p: self.when.get(core(self.words_of(p[-1])) if p[-1]["how"] == "build" else self.same.get(p[-1]["id"]), -1)) if L else None
 
     def joke(self, text, L, t):
         """Somebody wants a joke: a real one, at once, and nothing around it. Without any question to Google"""

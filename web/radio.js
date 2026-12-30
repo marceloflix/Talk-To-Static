@@ -89,11 +89,12 @@ export class Radio {
     lp.frequency.setValueAtTime(6000, x); lp.frequency.exponentialRampToValueAtTime(700, x + len); g.gain.setValueAtTime(1, x); g.gain.setValueCurveAtTime(wave(24, false), x + 0.01, len);
     this.keep(s, Math.min(t + buf.duration, x + len + 0.03)); return Math.min(t + buf.duration, x + len);
   }
-  // a sentence glued from single words: each word starts right after the last one, with a tiny touch of the dial between stations
-  glue(parts, bufs, t) {
-    let end = t, voiceEnd = t; const at = [];
+  // a sentence glued from single words: each word starts right after the last one, with a tiny touch of the dial between stations. beat: a countdown, so many seconds from one number to the next
+  glue(parts, bufs, t, beat) {
+    let end = t, voiceEnd = t; const at = [], from = t + parts[0].voice[0];
     parts.forEach((p, i) => {
-      if (i) { this.tune(voiceEnd - 0.02, 0.11, 0.16); t = voiceEnd + 0.075 - p.voice[0]; }
+      if (i && beat) t = Math.max(from + i * beat, voiceEnd) - p.voice[0];
+      else if (i) { this.tune(voiceEnd - 0.02, 0.11, 0.16); t = voiceEnd + 0.075 - p.voice[0]; }
       at.push(t + p.voice[0]); end = this.clip(bufs[i], p, t, "full"); voiceEnd = t + p.voice[1];
     });
     return { end, at, voiceEnd };
@@ -105,7 +106,7 @@ export class Radio {
     const sets = list.map(c => c.parts || [c]), bufs = await Promise.all(sets.map(s => Promise.all(s.map(c => this.load(base + c.id + ".ogg"))))); if (run !== this.run) return none(); let t = (at ?? this.ctx.currentTime + 0.06); const marks = [], gaps = []; let from = t;
     t = this.tune(t, 0.42, 0.75) - 0.12;
     list.forEach((c, i) => {
-      const g = c.parts && this.glue(c.parts, bufs[i], t), end = g ? g.end : this.clip(bufs[i][0], c, t, c.how), last = i === list.length - 1, m = { i, t, how: c.how, at: g?.at }; marks.push(m); gaps.push([from, t + (sets[i][0].voice || [0.05])[0]]);
+      const g = c.parts && this.glue(c.parts, bufs[i], t, c.beat), end = g ? g.end : this.clip(bufs[i][0], c, t, c.how), last = i === list.length - 1, m = { i, t, how: c.how, at: g?.at }; marks.push(m); gaps.push([from, t + (sets[i][0].voice || [0.05])[0]]);
       if (last) { t = end; return; }
       const tail = sets[i].at(-1), first = sets[i + 1][0], big = c.how === "drift", d = big ? 0.62 : 0.34 + Math.random() * 0.1;
       // noise rises only after the voice has finished, and is gone before the next voice begins
@@ -120,7 +121,7 @@ export class Radio {
     hp.type = "highpass"; hp.frequency.value = 90; lp.type = "lowpass"; lp.frequency.value = 6500; g.gain.value = 0; g.gain.setValueCurveAtTime(wave(24, true), t + 0.05, 0.9); s.connect(hp).connect(lp).connect(g).connect(this.out);
     return new Promise((ok, no) => {
       const end = v => { if (this.disc?.a === a) this.disc = null; ok(v); }; a.onended = () => end(true); a.onerror = () => { this.disc = null; no(new Error("This record does not play.")); };
-      this.disc = { a, stop: (fade = 0.35) => { const t = this.ctx.currentTime, v = g.gain.value; g.gain.cancelScheduledValues(0); g.gain.setValueAtTime(v, t); g.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => { a.pause(); g.disconnect(); }, fade * 1000 + 70); end(false); } }; a.play().catch(e => { if (this.disc?.a === a) { this.disc = null; no(e); } });
+      this.disc = { a, soft: on => g.gain.setTargetAtTime(on ? .16 : 1, this.ctx.currentTime, .12), stop: (fade = 0.35) => { const t = this.ctx.currentTime, v = g.gain.value; g.gain.cancelScheduledValues(0); g.gain.setValueAtTime(v, t); g.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => { a.pause(); g.disconnect(); }, fade * 1000 + 70); end(false); } }; a.play().catch(e => { if (this.disc?.a === a) { this.disc = null; no(e); } });
     });
   }
   stop() { this.run++; this.disc?.stop(); for (const n of [...this.live]) { try { n.stop(); } catch { } } this.live.clear(); }

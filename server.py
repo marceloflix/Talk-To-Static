@@ -185,7 +185,7 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         if p == "/api/status": return self.send(200, status())
         if p == "/api/records": return self.send(200, bee.records.all())
-        if p == "/lib.json": return self.send(200, [*bee.clips.values(), *bee.funny.values(), *bee.single.values()])
+        if p == "/lib.json": return self.send(200, [*bee.clips.values(), *bee.funny.values(), *bee.single.values(), *bee.extra.values()])
         if p == "/api/family": return self.send(200, door.status())
         if p == "/api/brain": return self.send(200, fetch.status())
         if p == "/api/you": return self.send(200, {"lines": bee.you.lines()})      # what Static remembers about the owner. Not for guests
@@ -222,7 +222,7 @@ class H(BaseHTTPRequestHandler):
             if not bee.clips: return self.send(400, {"error": "No clips yet. Open Set up and feed me a folder of old radio shows."})
             if not (t or d.get("silent")): return self.send(400, {"error": "nothing to say"})
             with lock:
-                r = bee.reply(t, silent=not t, more=bool(d.get("more")))
+                r = bee.reply(t, silent=not t, more=bool(d.get("more")), heard=bool(d.get("heard")))
                 if not d.get("test"): talk.answer(t, r, str(d.get("quick") or "")[:80])
             if bee.late and brain.settings()["model"] == brain.OFFLINE: threading.Thread(target=wake, daemon=True).start()
             return self.send(200, r)

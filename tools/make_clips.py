@@ -120,7 +120,7 @@ def build(src, lib, cuts, verified=False):
     if R: print(f"loudness: before {q([r['was'] for r in R])}, now {q([r['loud'] for r in R])} | tone differences: before {spread([r['was_tone'] for r in R]):.1f} dB, now {spread([r['tone'] for r in R]):.1f} dB | highest peak {max(r['peak'] for r in R):.2f}", flush=True)
     return C
 def save(lib, C):
-    old = lambda f: json.load(open(f, encoding="utf-8")) if os.path.exists(f) else []; mine = {c["id"] for c in C}; stay = {c["id"]: c for c in [*old(f"{lib}/pieces.json"), *(c for c in old(f"{lib}/clips.json") if c.get("fed"))]}      # the small pieces of tools/own_pieces.py and everything from feed.py always stay
+    old = lambda f: json.load(open(f, encoding="utf-8")) if os.path.exists(f) else []; mine = {c["id"] for c in C}; stay = {c["id"]: c for c in [*old(f"{lib}/pieces.json"), *(c for c in old(f"{lib}/clips.json") if c.get("fed") or c.get("stay"))]}      # the small pieces of tools/own_pieces.py and everything from feed.py always stay, and what carries "stay": the numbers of the countdown and words that would be gone (30 December)
     C = C + [c for i, c in stay.items() if i not in mine and os.path.exists(f"{lib}/clips/{i}.ogg")]
     keep = {f"{c['id']}.ogg" for c in C}
     json.dump(C, open(f"{lib}/clips.json.new","w"), ensure_ascii=False, indent=0); os.replace(f"{lib}/clips.json.new", f"{lib}/clips.json")

@@ -79,13 +79,13 @@ async function reaction(text, id, h) {                                      // h
   const c = (await Promise.race([post("/api/react", { text }), new Promise(ok => setTimeout(ok, 700, {}))]).catch(() => 0)).clip; if (!c || id !== turn) return ""; try { await radio.load("/clips/" + c.id + ".ogg"); } catch { return ""; }
   if (id !== turn) return ""; h.clip = c; moment(id, h); return c.text;
 }
-async function say(text, alone) {
+async function say(text, alone, byEar) {
   text = text.trim(); if (!text && !alone) return set("idle");
   hush(); sound(); $("#hint").hidden = true; const id = ++turn; if (!alone) { note.hidden = true; add("you", text); nudged = false; } $("#try").replaceChildren(); line.textContent = "\u00a0"; line.classList.remove("gone"); set("thinking");
-  const h = { at: ctx.currentTime + (++since > 2 ? 2.6 : 6) }, quick = free.checked && !alone && !document.body.classList.contains("guest") ? await reaction(text, id, h) : ""; if (id !== turn) return; if (!quick) searching(id, h);      // at most in every third answer, or when it takes really long
+  const h = { at: ctx.currentTime + (++since > 2 ? 5 : 8) }, quick = free.checked && !alone && !document.body.classList.contains("guest") ? await reaction(text, id, h) : ""; if (id !== turn) return; if (!quick) searching(id, h);      // "just a moment" only after 5 seconds, and not every time
   wait(h.at - .7, async () => { if (h.said) return; const c = (await post("/api/hold", {}).catch(() => 0)).clip; if (!c || id !== turn) return; await radio.load("/clips/" + c.id + ".ogg"); h.clip = c; });
   try {
-    const r = await post("/api/say", { ...(alone ? { silent: true } : { text }), quick, more: $("#more").checked }); if (id !== turn) return; if (r.do) obey(r.do);
+    const r = await post("/api/say", { ...(alone ? { silent: true } : { text, heard: !!byEar }), quick, more: $("#more").checked }); if (id !== turn) return; if (r.do) obey(r.do);
     await Promise.all(r.play.flatMap(c => c.parts || [c]).map(c => radio.load("/clips/" + c.id + ".ogg"))); if (id !== turn) return;
     if (h.said && heldTo > ctx.currentTime) await new Promise(ok => setTimeout(ok, (heldTo - ctx.currentTime) * 1000)); if (id !== turn) return;      // let him finish his "just a moment"
     timers.forEach(clearTimeout); timers = []; const first = h.said ? 1 : 0, row = add("bee", "", [...(first ? [h.said] : []), ...r.play, ...(r.music ? [song(r.music)] : [])]); if (first) row.children[0].classList.add("on"); set("playing");
@@ -93,7 +93,7 @@ async function say(text, alone) {
       show(r.play[m.i], m); wait(m.t + 0.05, () => row.children[m.i + first]?.classList.add("on"));
       if (m.how === "drift") wait(m.out, () => { line.classList.add("gone"); });
     } });
-    wait(p.end, async () => { if (id !== turn) return; if (r.music) { await evening(r.music, id, row.lastChild, text); if (id !== turn) return; } set("idle"); if (free.checked) listen(); });
+    wait(p.end, async () => { if (id !== turn) return; if (r.music) { await evening(r.music, id, row.lastChild, text); if (id !== turn) return; } if (!free.checked) return set("idle"); wait(Math.max(p.end, ctx.currentTime) + .15 + (ctx.outputLatency || 0), () => id === turn && (free.checked ? listen() : set("idle"))); });      // the loudspeaker is a little behind: the last word must be out before he listens
     info(r.note || (null));
   } catch (e) { if (id === turn) { hush(); set("idle"); line.textContent = e.message; } }
 }
@@ -124,20 +124,24 @@ async function music(m, id, chip) {                                        // it
 }
 let guard;
 async function doorman(id) {                                               // hands-free: he hears that you start to talk through the music (the browser takes his own sound out of the microphone), and listens
+  if (laptopEars()) return converse(id);
   let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return; }
   if (id !== turn || !free.checked) return stream.getTracks().forEach(t => t.stop()); guard?.();
-  const a = ctx.createAnalyser(), src = ctx.createMediaStreamSource(stream), buf = new Float32Array(1024), L = []; a.fftSize = 1024; src.connect(a); let loud = 0, n = 0;
-  const shut = guard = () => { clearInterval(iv); src.disconnect(); stream.getTracks().forEach(t => t.stop()); if (guard === shut) guard = null; }, iv = setInterval(() => {
-    if (id !== turn) return shut(); a.getFloatTimeDomainData(buf); let v = 0; for (const x of buf) v += x * x; v = Math.sqrt(v / 1024); const floor = [...L].sort((x, y) => x - y)[Math.floor(L.length * .8)] ?? 0;
-    if (++n > 40 && v > Math.max(.03, floor * 3.5)) { if (++loud > 5) { shut(); listen(); } } else { loud = Math.max(0, loud - 1); L.push(v); if (L.length > 100) L.shift(); } }, 50); return shut;
+  const [level, quit] = hearing(stream), loud = through(); let run = 0;
+  const shut = guard = () => { clearInterval(iv); quit(); if (guard === shut) guard = null; }, iv = setInterval(() => {
+    if (id !== turn) return shut(); run = loud(level()) ? run + 1 : Math.max(0, run - 1); if (run > 9) { shut(); listen(); } }, 50); return shut;
 }
+const hearing = stream => {                                                // how loud is the microphone now, only in the part where voices are
+  const a = ctx.createAnalyser(), lo = ctx.createBiquadFilter(), hi = ctx.createBiquadFilter(), src = ctx.createMediaStreamSource(stream), buf = new Float32Array(1024); a.fftSize = 1024; lo.type = "highpass"; lo.frequency.value = 180; hi.type = "lowpass"; hi.frequency.value = 3800; src.connect(lo).connect(hi).connect(a);
+  return [() => { a.getFloatTimeDomainData(buf); let v = 0; for (const x of buf) v += x * x; return Math.sqrt(v / 1024); }, () => { src.disconnect(); stream.getTracks().forEach(t => t.stop()); }]; };
+const through = () => { const L = []; let n = 0; return v => { const floor = [...L].sort((x, y) => x - y)[Math.floor(L.length * .8)] ?? 0, loud = ++n > 40 && v > Math.max(.03, floor * 3.5); if (!loud) { L.push(v); if (L.length > 100) L.shift(); } return loud; }; };      // a voice through the music: what is left of the music in the microphone is the floor
 
 // ---------- the conversation ----------
 tags($(".paper")); log.addEventListener("scroll", () => log.toggleAttribute("data-more", log.scrollTop > 3), { passive: true }); new ResizeObserver(() => { log.scrollTop = log.scrollHeight; }).observe(log);      // always at the newest words
 const note = $("#notice"), away = e => { if (!note.contains(e.target)) note.hidden = true; }; for (const n of ["pointerdown", "keydown"]) document.addEventListener(n, away, true);      // no clock: it goes when you click, type or talk anywhere else
 function notice(text, undo, keys = undo ? [["Undo", undo]] : []) {           // a small slip above the paper. keys: [word, what it does, crossed out]
   note.replaceChildren(text); note.hidden = false;
-  for (const [t, f, out] of keys) { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = f; b.classList.toggle("out", !!out); note.append(b); }
+  for (const [t, f, out] of keys) { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = f; if (out) b.className = out === "all" ? "all" : "out"; note.append(b); }
 }
 function pieces(c) {                                                         // his own sentence, cut where one old recording ends and the next begins. The mouse on a piece says where it comes from (tag.js)
   const W = c.text.trim().split(/\s+/), n = c.parts.map(p => p.text.trim().split(/\s+/).length), fits = n.reduce((a, b) => a + b, 0) === W.length; let at = 0;
@@ -154,7 +158,7 @@ function add(who, text, clips) {
       const was = one ? "" : how; try { await post("/api/flag", { ids: (one ? [one] : c.parts || [c]).map(p => p.id), how: to }); } catch { return notice("That did not work. Try again."); }
       if (!one) { how = to; out.clear(); } else if (to) out.add(one); else out.delete(one); mark(); info(); notice(to === "bad" ? one ? `Thrown out: “${one.text}”. The other pieces stay.` : "Thrown out. Static never plays it again." : to ? "Good clip. Static plays it more often." : "Taken back.", to && (() => judge(was, one)));
     };
-    const which = () => notice("Which piece was bad?", null, [...c.parts.map(p => [p.text, () => judge(out.has(p) ? "" : "bad", p), out.has(p)]), ["All", () => judge("bad")]]);      // a sentence of his own: one bad word does not cost the good ones
+    const which = () => notice("Which piece was bad?", null, [...c.parts.map(p => [p.text, () => judge(out.has(p) ? "" : "bad", p), out.has(p)]), ["All", () => judge("bad"), "all"]]);      // a sentence of his own: one bad word does not cost the good ones
     const mark = () => { s.classList.toggle("dead", how === "bad"); s.classList.toggle("liked", how === "good"); s.querySelectorAll(".bit").forEach((e, i) => e.classList.toggle("out", out.has(c.parts[i]))); for (const [e, k, sign, does, back] of [[x, "bad", "×", c.parts ? "Something bad? Throw a piece out" : "Bad clip. Never play it again", "Thrown out. Click to take it back"], [y, "good", "✓", "Good clip. Play it more often", "You liked this one. Click to take it back"]]) { e.type = "button"; e.className = k; e.textContent = sign; e.title = how === k ? back : does; e.setAttribute("aria-label", `${e.title}: ${c.text}`); e.setAttribute("aria-pressed", how === k); e.onclick = () => k === "bad" && c.parts && how !== k ? which() : judge(how === k ? "" : k); } }; mark();
     s.append(b, x, y); li.append(s);
   }
@@ -170,16 +174,17 @@ const ideas = () => { $("#try").replaceChildren(); for (const t of ["Are you the
 
 // ---------- you talked: your words stand on the paper first, so that you can correct them or say them again ----------
 let soon = 0; function calmly() { clearTimeout(soon); $("#type button").classList.remove("soon"); }      // you touch your words: he waits until you press Send
+let spoke = "";                                                            // what the ears wrote: a name you type or correct counts more than one they heard
 function check(t) {
-  t = t.trim(); const how = $("#after").value; if (!t || free.checked || how === "now") return say(t);      // hands-free: always at once
-  set("checking"); $("#text").value = t; line.textContent = t; line.classList.remove("gone"); $("#hint").hidden = true; $("#fix").hidden = false; if (how === "wait") return;
+  t = t.trim(); const how = $("#after").value; if (!t || free.checked || how === "now") return say(t, false, true);      // hands-free: always at once
+  set("checking"); $("#text").value = spoke = t; line.textContent = t; line.classList.remove("gone"); $("#hint").hidden = true; $("#fix").hidden = false; if (how === "wait") return;
   $("#type button").classList.add("soon"); const id = turn; soon = setTimeout(() => { if (id === turn && state === "checking") $("#type").requestSubmit(); }, 3000);
 }
 for (const e of ["pointerdown", "focus", "input"]) $("#text").addEventListener(e, calmly);
 $("#after").value = localStorage.after || "soon"; $("#after").onchange = e => { localStorage.after = e.target.value; };
 
 // ---------- ears ----------
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let ear, heard = "", holding = false, spoken = false;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let ear, heard = "", heardAt = 0, holding = false, spoken = false;
 const voices = () => { const L = []; let top = 0; return v => {             // is this a voice? The room (a fan, a microphone that turns itself up) is the quietest moment of the last second; the voice stands out from it, and is not far below its own loudest part
   L.push(v); if (L.length > 24) L.shift(); const loud = v > Math.max(.006, Math.min(...L) * 2, top * .15); if (loud && v > top) top += (v - top) * .3; return loud; }; };
 let offline = null;                                                        // true when this laptop can listen by itself
@@ -200,17 +205,43 @@ async function record() {                                                  // of
   };
   ear = { stop: () => rec.state === "recording" && rec.stop(), abort: () => { turn++; rec.state === "recording" && rec.stop(); } }; rec.start();
 }
+// hands-free, a real talk. The microphone stays open while the laptop reads what you said so far:
+// no words in it = a cough or a knock, he goes on listening. Words = he waits until you are really done, longer when the sentence sounds unfinished. music: the turn of the record that plays; your voice makes it softer, only words stop it
+const OPEN = /(?:\b(?:and|but|or|so|because|the|a|an|to|of|with|for|my|your|i|is|are|was|if|when|that|like|um|uh|in|on|at|about)|,|\.\.\.|…|-)\W*$/i;
+async function converse(music) {
+  const me = music ?? ++turn; let stream; if (!music) { line.classList.remove("gone"); line.textContent = "\u00a0"; set("listening"); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { if (!music && me === turn) { set("idle"); line.textContent = "Please allow the microphone for this page."; } return; }
+  if (me !== turn || music && !free.checked) return stream.getTracks().forEach(t => t.stop()); guard?.();
+  const [level, quit] = hearing(stream), loud = music ? through() : voices(), t0 = performance.now(); let rec, bits, begun, run = 0, last = t0, read = 0, busy = false, words = "", closed = false; spoken = false;
+  const fresh = () => { if (rec?.state === "recording") rec.stop(); const mine = bits = []; rec = new MediaRecorder(stream); rec.ondataavailable = e => mine.push(e.data); rec.start(); begun = performance.now(); };
+  const end = () => { closed = true; clearInterval(iv); if (rec.state === "recording") rec.stop(); quit(); if (ear === mine) ear = null; if (guard === end) guard = null; };
+  const hear = async () => { const B = bits; await new Promise(ok => { rec.addEventListener("dataavailable", ok, { once: true }); rec.requestData(); }); const r = await fetch("/api/hear", { method: "POST", headers: { "Content-Type": "audio/webm" }, body: new Blob(B) }).then(r => r.json()); if (r.error) throw new Error(r.error); return (r.text || "").trim(); };
+  const fail = e => { if (closed) return; end(); if (!music && me === turn) { set("idle"); line.textContent = e.message; } };
+  const look = async () => {                                               // what did you say so far? The microphone stays open
+    const at = last; busy = true; try { const t = await hear(); if (closed || last !== at) return; words = t; read = at; if (!t) { fresh(); spoken = false; run = 0; if (music) radio.disc?.soft(false); } } catch (e) { fail(e); } finally { busy = false; } };
+  const send = async () => {                                               // you are done, or you clicked
+    if (closed) return; let t = words; if (!spoken) { end(); return silent("I did not hear anything."); }
+    if (read !== last) { clearInterval(iv); set("thinking"); line.textContent = "\u00a0"; try { t = await hear(); } catch (e) { return fail(e); } } if (closed) return; end(); if (me !== turn) return; t ? check(t) : (set("idle"), line.textContent = "I did not catch that."); };
+  const mine = { stop: send, abort: () => { if (!closed) end(); turn++; } }, iv = setInterval(() => {
+    if (me !== turn) return end(); const v = level(), now = performance.now(), is = loud(v), quiet = now - last; if (!music) mic = Math.max(mic, v > .01 ? v : 0); run = is ? run + 1 : Math.max(0, run - 1); if (spoken && !busy && now - begun > 60000) return send();
+    if (is && (spoken || run > 3)) { last = now; if (!spoken) { spoken = true; if (music) radio.disc?.soft(true); } return; }
+    if (!spoken) { if (!run && now - begun > 3000) fresh(); if (!music && !holding && now - t0 > (nudged ? 90000 : 10000)) { end(); silent("I did not hear anything."); } return; }      // a quiet room: only the last seconds are kept. The first time he asks you something, then he listens for a minute and a half
+    if (holding || busy) return; if (quiet > 700 && read !== last) look(); else if (read === last && quiet > (OPEN.test(words) ? 2600 : 1500)) send();
+  }, 50);
+  fresh(); if (music) { guard = end; return end; } ear = mine; line.textContent = "I'm listening.";
+}
 function listen() {
   wake(); warm();                                                          // after a quiet time his helpers sleep: they wake up while you talk
   if (state === "listening") return;
   hush(); sound(); turn++;
   if (offline === null && $("#ears").value === "laptop") { const me = turn; return info().catch(() => { offline = false; }).then(() => me === turn && listen()); }      // the page is just open: first ask if the laptop can listen, so that no browser starts a download
-  if (laptopEars()) return record();
+  if (laptopEars()) return free.checked ? converse() : record();
   if (!SR) { line.textContent = "I can't hear you in this browser. You can type below."; return set("idle"); }
-  heard = ""; spoken = false; let wrong = false, still; ear = new SR(); ear.lang = "en-US"; ear.interimResults = true; ear.continuous = !!holding; const me = ear;
-  ear.onresult = e => { if (me !== ear) return; heard = [...e.results].map(r => r[0].transcript).join(" "); line.textContent = heard; mic = .1; spoken = !!heard.trim(); clearTimeout(still); still = setTimeout(() => { if (me === ear && !holding) ear.stop(); }, 1400); };      // after a click he notices himself that you are done
+  heard = ""; spoken = false; let wrong = false, still; ear = new SR(); ear.lang = "en-US"; ear.interimResults = true; ear.continuous = !!holding || free.checked && !/Android/.test(navigator.userAgent); const me = ear, t0 = heardAt || performance.now(); heardAt = 0;
+  ear.onresult = e => { if (me !== ear) return; heard = [...e.results].map(r => r[0].transcript).join(" "); line.textContent = heard; mic = .1; spoken = !!heard.trim(); clearTimeout(still); still = setTimeout(() => { if (me === ear && !holding) ear.stop(); }, !free.checked ? 1400 : OPEN.test(heard) ? 2600 : 1700); };      // after a click he notices himself that you are done
   ear.onerror = e => { if (e.error !== "no-speech") wrong = true; if (me === ear && e.error !== "no-speech" && e.error !== "aborted") line.textContent = e.error === "not-allowed" ? "Please allow the microphone for this page." : "I could not hear you (" + e.error + ")."; };
-  ear.onend = () => { if (me !== ear) return; ear = null; const t = heard; if (state === "listening") t.trim() ? check(t) : wrong ? (set("idle"), line.classList.remove("gone")) : silent("I did not hear anything."); };
+  ear.onend = () => { if (me !== ear) return; ear = null; const t = heard; if (state === "listening") t.trim() ? check(t) : wrong ? (set("idle"), line.classList.remove("gone")) : free.checked && nudged && !holding && performance.now() - t0 < 90000 ? (set("idle"), heardAt = t0, listen()) : silent("I did not hear anything."); };      // hands-free: a quiet moment does not end the talk
   line.classList.remove("gone"); line.textContent = "I'm listening."; set("listening"); try { ear.start(); } catch { set("idle"); }
 }
 let down = 0;
@@ -225,7 +256,7 @@ const still = () => { ear?.abort(); ear = null; turn++; hush(); set("idle"); lin
 addEventListener("keydown", e => { if (e.code === "Escape" && !document.querySelector("dialog[open]") && state !== "idle") { const was = state === "checking"; still(); if (was || !line.textContent.trim()) line.textContent = "Stopped."; } });      // Esc = be quiet
 addEventListener("keyup", e => { if (e.code === "Space" && !typing(e)) { e.preventDefault(); release(); } });
 $("#text").addEventListener("input", () => { if (radio?.disc || night && night === turn) { turn++; radio.disc ? radio.disc.stop(1.1) : hush(); set("idle"); } });      // you start to type: the music goes away softly
-$("#type").onsubmit = e => { e.preventDefault(); const t = $("#text").value; if (!t.trim() && state !== "checking") return; $("#text").value = ""; ear?.abort(); say(t); };
+$("#type").onsubmit = e => { e.preventDefault(); const t = $("#text").value; if (!t.trim() && state !== "checking") return; $("#text").value = ""; ear?.abort(); say(t, false, t.trim() === spoke); spoke = ""; };
 
 // ---------- settings ----------
 function turnable(id, first, use, done) {                                  // turn it by dragging, with the wheel or with the arrow keys; two clicks put it back
@@ -242,7 +273,7 @@ function turnable(id, first, use, done) {                                  // tu
 }
 turnable("volume", 75, v => { radio.volume = v; });
 { const n = $("#noise"); n.value = localStorage.noise ?? 50; n.oninput = () => { localStorage.noise = n.value; if (radio) radio.noise = n.value / 100; }; n.onchange = () => { if (state === "idle") { sound(); radio.tune(ctx.currentTime + 0.05, 0.6, 1); } }; }      // let go, and you hear how it sounds
-free.checked = localStorage.free === "1"; free.onchange = () => { localStorage.free = free.checked ? "1" : "0"; if (!free.checked) guard?.(); else if (radio?.disc) doorman(turn); };      // off is off: also the microphone that listens through the music
+free.checked = localStorage.free === "1"; free.onchange = () => { localStorage.free = free.checked ? "1" : "0"; if (!free.checked) { guard?.(); if (state === "listening" && !holding) { still(); line.textContent = "\u00a0"; } } else if (radio?.disc) doorman(turn); };      // off is off: also the microphone that listens through the music
 $("#more").checked = localStorage.talks !== "0"; $("#more").onchange = e => { localStorage.talks = e.target.checked ? "1" : "0"; };
 async function info(note) {
   const s = await fetch("/api/status").then(r => r.json()); if (s.guest) guest(s); faint = s.faint?.[0] ? s.faint : []; $("#info").textContent = note || `${s.clips} clips${s.words ? ` and ${s.words} words` : ""}${s.verified ? ` · ${s.verified} checked` : " · not checked yet"} · ${s.guest ? "you are Static's guest" : s.key || s.model === "offline" ? s.models[s.model].name + (s.model === "offline" ? ", " + EFFORT[s.effort] : "") : Object.values(s.brains).includes(0) ? "Offline" : "simple brain"}`;
@@ -295,26 +326,14 @@ async function family(d) {                                                 // th
 }
 $("#famon").onclick = () => family({ on: !$("#famlink").value }); $("#famlink").onfocus = e => e.target.select();
 $("#famcopy").onclick = async () => { const l = $("#famlink"); try { await navigator.clipboard.writeText(l.value); } catch { l.select(); document.execCommand("copy"); } $("#famcopy").textContent = "Copied"; setTimeout(() => { $("#famcopy").textContent = "Copy"; }, 1600); };
-const unfold = d => { d.showModal(); d.scrollTop = 0; d.focus(); if (!calm) paper(d); };      // always from the top, also on a small screen
-const fold = d => { if (d.fold) d.fold(); else if (d.open) calm ? d.close() : paper(d, true); };      // and it closes the same way, backwards. Closing it while it still opens turns it around; a second time closes it at once
+const unfold = d => { clearTimeout(d.gone); d.classList.remove("out"); if (!d.open) d.showModal(); d.scrollTop = 0; d.focus(); };      // always from the top, also on a small screen
+const fold = d => { if (!d.open) return; clearTimeout(d.gone); const shut = () => { d.close(); d.classList.remove("out"); }; if (calm || d.classList.contains("out")) return shut(); d.classList.add("out"); d.gone = setTimeout(shut, 190); };      // a soft fade with a little zoom, in and out. A second time closes it at once
 // a scroll bar like the drawings, on a phone or in a small window: a thin ink line with a yellow slider. The mouse can pull it
 for (const d of [$("#setup"), $("#how")]) {
   const bar = document.createElement("div"), b = document.createElement("i"); bar.className = "slidebar"; bar.setAttribute("aria-hidden", "true"); bar.append(b); let from = null;
   const lay = () => { const see = d.clientHeight, all = d.scrollHeight, long = see - 24, h = 46; bar.hidden = all - see < 2; bar.style.setProperty("--long", long + "px"); b.style.height = h + "px"; b.style.transform = `translateY(${(long - h) * d.scrollTop / Math.max(1, all - see)}px)`; bar.pull = (all - see) / Math.max(1, long - h); };
   const seen = new ResizeObserver(lay); for (const e of [d, ...d.children]) seen.observe(e); d.addEventListener("scroll", lay, { passive: true }); d.prepend(bar);
   b.onpointerdown = e => { from = [e.clientY, d.scrollTop]; b.setPointerCapture(e.pointerId); e.preventDefault(); }; b.onpointermove = e => { if (from) d.scrollTop = from[1] + (e.clientY - from[0]) * bar.pull; }; b.onpointerup = b.onpointercancel = () => { from = null; };
-}
-// the paper opens along its own fold: "How it works" flips down, Set up opens to the side like a card. Two copies of the page do it, then the real one stands there. shut: the same film backwards
-function paper(d, shut = false) {
-  const w = d.offsetWidth, h = d.offsetHeight, far = d.scrollTop, half = d.querySelector(".fold"), line = half ? (half.offsetTop - 20 - far) / h : 0, down = !!half || innerWidth <= 700, at = line > .35 && line < .65 ? line : .5, kids = [...d.children], pad = getComputedStyle(d).padding, S = [...d.querySelectorAll("select")];
-  const el = (c, ...in_) => { const e = document.createElement("div"); e.className = c; e.append(...in_); return e; }, box = el(shut ? "folded shutting" : "folded"); box.inert = true;
-  const leaf = (x, y, lw, lh, more) => { const p = el("page", ...kids.map(k => k.cloneNode(true))), l = el("leaf", el("face", p), ...more); l.style.cssText = `left:${x}px;top:${y}px;width:${lw}px;height:${lh}px`; p.style.cssText = `left:${-x}px;top:${-y - far}px;width:${w}px;height:${h + far}px;padding:${pad}`; p.querySelectorAll("select").forEach((s, i) => { s.selectedIndex = S[i].selectedIndex; }); return l; };
-  const x = down ? 0 : w * at, y = down ? h * at : 0, dark = el("dark"), rest = leaf(0, 0, down ? w : x, down ? y : h, [dark]), flap = leaf(x, y, w - x, h - y, [el(down ? "rear down" : "rear")]); flap.classList.add("flap"); flap.style.transformOrigin = "0 0";
-  const turn = a => down ? `rotateX(${a}deg)` : `rotateY(${-a}deg)`, t = { duration: 780, fill: "both", direction: shut ? "reverse" : "normal" }; box.append(rest, flap); d.append(box); d.classList.add("unfolding");
-  const A = [box.animate([{ opacity: 0, transform: `translate(${down ? 0 : w * .22}px, ${down ? h * .22 : 24}px) scale(.94) rotate(-1.5deg)` }, { opacity: 1, offset: .16 }, { opacity: 1, transform: "none" }], { ...t, easing: "cubic-bezier(.3, .7, .3, 1)" }),
-    flap.animate([{ transform: turn(180) }, { transform: turn(180), offset: .16, easing: "cubic-bezier(.5, 0, .35, 1)" }, { transform: turn(-7), offset: .8, easing: "ease-in-out" }, { transform: turn(0) }], t), dark.animate([{ opacity: .4 }, { opacity: .4, offset: .16 }, { opacity: 0, offset: .7 }, { opacity: 0 }], t)];
-  const flat = () => { clearTimeout(late); A.forEach(a => a.cancel()); box.remove(); d.classList.remove("unfolding"); d.removeEventListener("close", flat); d.fold = null; d.dispatchEvent(new Event("scroll")); }, done = () => { if (shut) d.close(); flat(); }; let late = setTimeout(done, 1500); A[1].onfinish = done; d.addEventListener("close", flat);
-  d.fold = () => { if (shut) return done(); shut = true; A.forEach(a => a.reverse()); clearTimeout(late); late = setTimeout(done, 1500); };
 }
 const setup = () => { unfold($("#setup")); if (!document.body.classList.contains("guest")) { family(); knows(); if (!$("#feed").disabled) feeding(); } }; $("#open").onclick = setup; $("#close").onclick = () => fold($("#setup"));
 $("#keyform").onsubmit = async e => { e.preventDefault(); $("#msg").textContent = "Trying the key…"; try { await post("/api/key", { key: $("#key").value }); $("#key").value = ""; $("#msg").textContent = "It works. Static's brain is on."; info(); } catch (x) { $("#msg").textContent = x.message; } };

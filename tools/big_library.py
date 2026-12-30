@@ -37,8 +37,15 @@ PLAN = {
  "Lum-and-Abner-OTR": ("Lum and Abner", "comedy", 130, 3, ""), "MaPerkins021950": ("Ma Perkins", "drama", 60, 2, ""), "MaPerkins031951": ("Ma Perkins", "drama", 40, 2, ""), "OneMansFamily": ("One Man's Family", "drama", 100, 3, ""),
  "398b2a93-e5b8-4b6d-9e28-d0c78db6a19f": ("Tony Wons' Scrapbook", "thinker", 14, 14, ""), "470a1d85-747c-4758-b33f-ae5d51846798": ("Tony Wons' Scrapbook", "thinker", 14, 14, ""),
  "HallmarkPlayhouse500223AutobiographyOfWillRogers": ("Hallmark Playhouse, Will Rogers", "drama", 16, 16, ""), "ac5b24ee-a629-4c75-8f34-8a4c069082d5": ("Scattergood Baines", "comedy", 24, 24, ""),
+ # a list of voices that Bumblebee uses in the films (30 December 2026): their radio plays instead of the films, whole recordings. The Cisco Kid is there for the Spanish names
+ "TheWarOfTheWorldsHGWells": ("The War of the Worlds, Orson Welles", "drama", 60, 60, ""), "db3530e5-0ae5-4a75-bf74-e7855b580e86": ("Lux Radio Theater", "movie", 60, 60, ""), "7278a151-79dd-4b6b-8951-337e0c47facf": ("Lux Radio Theater", "movie", 60, 60, "16d07f365febe93c"),
+ "0625be32-84b6-42df-a112-0757fae17d32": ("Lux Radio Theater", "movie", 60, 60, ""), "d54f22be-0fc5-4f9f-a219-e532431977cf": ("Lux Radio Theater", "movie", 60, 60, ""), "1c8021f6-21d7-4f07-ab30-90c156fe94bf": ("Three Sheets to the Wind, John Wayne", "drama", 60, 60, ""),
+ "Fabulous_Dr_Tweedy": ("The Fabulous Dr. Tweedy, Frank Morgan", "comedy", 60, 60, "Tweedy"), "Box13": ("Box 13, Alan Ladd", "drama", 60, 60, ""), "CiscoKid": ("The Cisco Kid", "drama", 60, 60, ""), "AlanFreed-WinsNewYorkMarch231955": ("Alan Freed", "talk", 60, 60, ""),
  # Only old sound, about 1930 to 1965. So no NASA podcast, no NASA radio of the 1980s, no Sears Radio Theater (1979)
 }
+# files with a messy name -> what stands on the paper tag
+EPISODE = {"The War of the Worlds - H G Wells.mp3": "1938-10-30 The War of the Worlds broadcast", "16d07f365febe93c": "1947-03-10 It's a Wonderful Life (James Stewart)", "55-02-22  Shane": "1955-02-22 Shane (Alan Ladd)", "648RedRiver": "1949-03-07 Red River (John Wayne)", "737SheWore": "1951-03-12 She Wore a Yellow Ribbon (John Wayne)",
+           "sultans_curse": "1942-02-12 The Sultan's Curse", "As_Benjamin_Franklin_Said": "1946-07-21 As Benjamin Franklin Said", "Tweedy_Stars_Frank_Morgan": "1946-01-12 The first show", "Disapearing_Bullet": "1952-07-22 The Disappearing Bullet", "AlanFreed-WinsNewYork": "1955-03-23 WINS New York"}
 # special cases: only the sound is kept from these films
 FILM = {"Albert-Einstein-Speech": ("Albert Einstein", "thinker", "Real+Speech+Of+Albert+Einstein_Voice+Of+Albert+Einstein_Einstein+Was+Speaking.ogv", 137)}
 REAL = ("thinker", "history", "talk")                  # real people speaking for themselves: only whole sentences, never single words glued together
@@ -80,7 +87,7 @@ def choose(share=1.0, seed=7):
         for f in F:
             if left < 2e5: break
             rate = f["size"]/f["len"]; n = int(min(per*1e6*max(1, min(2, rate/12000)), f["size"], left)); a = 0 if n > .8*f["size"] else int(rng.uniform(.12, .85)*(f["size"]-n)); left -= n    # skip the opening music
-            out.append(dict(id=zlib.crc32(f"{item}{f['name']}{a}".encode()) & 0x7fffffff, item=item, file=f["name"], show=show, kind=kind, episode=os.path.basename(f["name"])[:-4], licence=lic, a=a, b=a+n-1, secs=round(n/rate)))
+            out.append(dict(id=zlib.crc32(f"{item}{f['name']}{a}".encode()) & 0x7fffffff, item=item, file=f["name"], show=show, kind=kind, episode=next((v for k, v in EPISODE.items() if k in f["name"]), os.path.basename(f["name"])[:-4]), licence=lic, a=a, b=a+n-1, secs=round(n/rate)))
     return out
 def films():
     out = []

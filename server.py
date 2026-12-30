@@ -64,7 +64,8 @@ def watch():
                 seen, new = now, 0; print(f"new clips: {len(bee.clips)} lines, {len(bee.single)} words", flush=True)
             if bee.voice.ready and brain.settings()["voice"]:      # words that were missing in the talk, and your name: the ears listen to how the stand-in voice says them, when nobody is talking
                 if (n := " ".join(brain.plain(bee.you.name() or ""))) and n not in bee.says: bee.voice.want(n)
-                if bee.voice.wishes and time.time()-ears.last > 15 and not lock.locked(): bee.voice.study()
+                talks = lambda: lock.locked() or time.time()-max(ears.last, bee.spoke) < 30
+                if bee.voice.wishes and not talks(): bee.voice.study(stop=talks)      # (they once listened while the offline brain was thinking: 18 seconds for an answer, not 8)
         except (OSError, ValueError): pass
 
 
@@ -121,7 +122,9 @@ ears = Ears()
 def understood(sound):
     """What the ears hear in a word of the stand-in voice. None: they sleep, or somebody is talking to Static"""
     if not ears.there() or ears.lock.locked() or ears.p is None or ears.p.poll() is not None: return None
-    return ears.hear(sound).get("text")
+    was = ears.last
+    try: return ears.hear(sound).get("text")
+    finally: ears.last = was                             # only people keep the ears awake
 
 
 class Feed:

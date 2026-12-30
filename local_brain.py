@@ -1,7 +1,7 @@
 """Two small models that run on this laptop:
    brain    answers when Google can't be reached, or when you choose "Offline"
    meaning  finds lines that MEAN the same thing, even with other words (always on, uses very little)"""
-import atexit, glob, json, os, secrets, socket, subprocess, threading, time, urllib.request, zlib
+import atexit, glob, json, os, re, secrets, socket, subprocess, threading, time, urllib.request, zlib
 from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.abspath(__file__)); DIR = os.path.join(ROOT, "models"); KEY = secrets.token_hex(16)      # the key: so that no web page can talk to the models
 try: import numpy as np
@@ -86,7 +86,7 @@ def talk(msgs, most, timeout, **more):
 
 def write(msgs, most=26, n=DRAFTS, timeout=45):
     """-> n different short answers to the last message, written at the same time. (Tried: a rule that only allows words he has clips for. Worse and slower: "no" was missing, so it became "noise")"""
-    return talk(msgs, most, timeout, n=n, temperature=1.0, top_p=.95, stop=["\n"])
+    return [re.sub(r'["“”*]', "", a).strip() for a in talk(msgs, most, timeout, n=n, temperature=1.0, top_p=.95, stop=["\n"])]      # Gemma sometimes puts its answer in quote marks
 
 
 def read(msgs):

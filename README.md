@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/477090de-e034-4e10-80fa-1a01fd6a3449
 
 <img src=".github/images/can.webp" width="980" alt="Plays old records: just say, play some music! Learns from you: more of this, never again. Fits in your pocket: one link, and it is on your phone.">
 
-<img src=".github/images/standin.webp" width="980" alt="A word is missing? I like, from Burns and Allen, pizza, from the stand-in voice, very much, from X Minus One. And every button and switch clicks like a real radio.">
+<img src=".github/images/standin.webp" width="980" alt="A word is missing? I like, from Burns and Allen, pizza, from the stand-in voice, very much, from X Minus One. And buttons and switches can click like a real radio.">
 
 - **Remembers you:** your name, your job, your dog. One click on **Forget me**, and it's gone.
 - **Shows its sources:** rest the mouse on a sentence, and a small paper tag names the show, the episode and the year, often with a link to Wikipedia.

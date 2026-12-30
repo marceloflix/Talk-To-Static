@@ -285,6 +285,9 @@ NOT = re.compile(r"(?i)\b(not|no|never|nobody|nothing|none|nowhere|cannot|nor|ne
 def twin(a, b):
     """May line b be played for sentence a? The search by meaning finds "I can cook" very close to "I can't cook", and "you lost it" close to "I lost it" """
     x, y = WHO.search(a), WHO.search(b); return bool(NOT.search(a)) == bool(NOT.search(b)) and not (x and y and x[0].lower() != y[0].lower())
+ONLY = lambda P: len(P) == 1 and P[0]["how"] == "build" and len(P[0]["parts"]) == 1 and bool(P[0]["parts"][0].get("made"))      # a whole sentence in the stand-in voice
+FAR = .7            # his own judge gives every answer less than this: nothing in the library is even close. Then the stand-in voice may say a whole sentence, and again after APART lines
+APART = 8
 SURE = .93          # described as the answer to nearly the same words: always offered
 NEAR = .70          # an old line that somebody described as the answer is only offered when it is a bit like something the offline brain would say itself
 
@@ -313,7 +316,7 @@ class Brain:
         self.rng = rng or random.Random()
         self.seen = os.path.getmtime(diary) if diary and os.path.exists(diary) else 0      # when you talked the last time, also before the app was started again
         self.you = memory.You(diary and os.path.join(os.path.dirname(diary), "you.json")); self.cost = 0      # you: what lasts about the person. cost: questions to Google for the last answer
-        self.voice = small_voice.Voice(os.path.dirname(memo)) if memo else None; self.made = 0      # the stand-in voice, and in how many sentences of this answer it may say a word (0: it is off)
+        self.voice = small_voice.Voice(os.path.dirname(memo)) if memo else None; self.made = 0; self.alone = -10**6; self.spoke = self.lift = 0      # the stand-in voice, and in how many sentences of this answer it may say a word (0: it is off). alone: when it last said a whole sentence. spoke: when Static last answered
         self.judge = judge.Judge()                       # his own small judge: is this old line a good answer (judge.py)
         self.empty, self.glued, self.feels = {}, {}, None; self.good = set(); self.mean = self.cue = None; self.fresh()
         self.load(clips)
@@ -368,7 +371,7 @@ class Brain:
     def hold(self):
         """Google is slow: a real line that asks for a moment, the one he used longest ago. Not when somebody is sad"""
         if self.sad or not self.holds: return None
-        L = sorted(self.holds, key=lambda i: (-self.ago(i), self.rng.random())); i = L[0] if self.ago(L[0]) > 10**5 else self.rng.choice(L[:6]); self.remember([{"id": i, "how": "full"}]); return {**self.clips[i], "how": "full"}
+        L = sorted(self.holds, key=lambda i: (-self.ago(i), self.rng.random())); i = L[0] if self.ago(L[0]) > 10**5 else self.rng.choice(L[:6]); self.remember([{"id": i, "how": "full"}]); return {**card(self.clips[i]), "how": "full"}      # card: with the show, for its paper tag
 
     def feel(self, text):
         """-> "good", "bad", "wow" or "": which quick reaction fits what the person just told him. Nothing for a question, a goodbye, something heavy, or when it is not clear"""
@@ -388,7 +391,7 @@ class Brain:
         if self.sad or self.eager < 2 or self.rng.random() > .65: return None
         kind = self.feel(text); L = [i for i in self.quick.get(kind, []) if not self.just(i)]
         if not L: return None
-        i = self.rng.choice(sorted(L, key=lambda i: -self.ago(i))[:5]); self.eager = 0; self.remember([{"id": i, "how": "full"}]); return {**self.clips[i], "how": "full"}
+        i = self.rng.choice(sorted(L, key=lambda i: -self.ago(i))[:5]); self.eager = 0; self.remember([{"id": i, "how": "full"}]); return {**card(self.clips[i]), "how": "full"}
 
     # ---------- choosing which clips to show the big brain ----------
     def words(self, s):
@@ -690,7 +693,7 @@ class Brain:
 
     def sayable(self, drafts, most, had=()):
         """Which of these answers can Static really say? -> {the words he says: what he plays}. A sentence is a real old line that says the same, or his own out of small pieces"""
-        S = {a: [x.strip() for x in re.findall(r"[^.!?]+[.!?]*", a.replace("’", "'").replace("—", ", ")) if plain(x) and not LOOSE.search(x)][:most] for a in dict.fromkeys(drafts)}; flat = list(dict.fromkeys(x for L in S.values() for x in L)); out = {}; can, like = self.reach(flat)
+        S = {a: [x.strip() for x in re.findall(r"[^.!?]+[.!?]*", a.replace("’", "'").replace("—", ", ")) if plain(x) and not LOOSE.search(x) and not knows.OTHER.search(x)][:most] for a in dict.fromkeys(drafts)}; flat = list(dict.fromkeys(x for L in S.values() for x in L)); out = {}; can, like = self.reach(flat)
         whole = any(L and L[0] in can for L in S.values())      # an answer that keeps its first sentence is better than the end of a joke without its start
         for L in S.values():
             while not whole and L and L[0] not in can and len(L) > 1 and not L[1].endswith("?"): L = L[1:]      # the start is missing: the rest can often stand alone, but not a question
@@ -712,21 +715,32 @@ class Brain:
         for i, s in list(close.items())[:12]:            # and real old lines that somebody described as the answer to exactly this: the wittiest he has
             if s > FITS and (s > SURE or like.get(i, 0) > NEAR) and self.about[i]["alone"] > 1 and not (ASKED.search(text) and ASKS(self.clips[i]["text"])): C.setdefault(self.clips[i]["text"], [{"id": i, "how": "full"}])
         for a, b in self.couples(text): C.setdefault(self.clips[a]["text"] + " " + self.clips[b]["text"], [{"id": a, "how": "full"}, {"id": b, "how": "full"}])
-        C = {t: p for t, p in C.items() if plain(t) != plain(text)}      # not your own words back
+        C = {t: p for t, p in C.items() if plain(t) != plain(text) and not knows.OTHER.search(t)}      # not your own words back, and never "My name is John."
         if not asking: C = {t: p for t, p in C.items() if not (ASKS(self.words_of(p[-1])) or "?" in t and STORY.search(text))} or C
         if not C:                                        # nothing can be said exactly: old lines that come close to one of his answers, and he takes the one that makes sense
             for N in (self.mean.near([re.match(r"[^.!?]+[.!?]*", a)[0] for a in dict.fromkeys(A) if re.match(r"[^.!?]*\w", a)], 40) if self.mean else None) or []: C.update({self.clips[i]["text"]: [{"id": i, "how": "full"}] for i, s in self.new(N, 3) if s > .76})
-        for x in ([re.match(r"[^.!?]*[.!?]*", a)[0] for a in A[:3]] if self.made and not C else []):      # and the last way: the stand-in voice says a whole sentence, if the ears understand it
-            if plain(x) != plain(text) and (p := self.voice.sentence(x)): C[x.strip()] = [{"id": 0, "how": "build", "say": x.strip(), "parts": [p]}]; break
+        C.update(self.whole_made(text, A, C))
         if not C: return self.nearest([[x] for x in re.findall(r"[^.!?]+[.!?]*", A[0])[:most]] or [[text]], text, fumble), "happy", A[0]
-        L = list(C); say = local_brain.choose(H, L, self.trust(text, L, C, close, asking)) if len(L) > 1 else L[0]
+        while C:
+            L = list(C); say = local_brain.choose(H, L, self.trust(text, L, C, close, asking)) if len(L) > 1 else L[0]
+            if not ONLY(C[say]): break
+            if self.voice.sentence(say): self.alone = self.n; break
+            del C[say]                                   # the ears do not understand it, or they sleep: the next best answer
+        if not C: return self.nearest([[x] for x in re.findall(r"[^.!?]+[.!?]*", A[0])[:most]] or [[text]], text, fumble), "happy", A[0]
         play = list(C[say]); play = self.further(H, play, asking, how["until"], STORY.search(text)); odd = [i for i in self.closest(text, 9) if i not in [p["id"] for p in play]][4:] if fumble else []      # the wrong station shares a word with what was said
         return [{"id": self.rng.choice(odd), "how": "drift"}, *play] if odd else play, "silly" if odd else "happy", " / ".join(A)
+
+    def whole_made(self, text, A, C):
+        """A whole sentence in the stand-in voice, one more answer to choose from. Only when his own judge finds nothing in the library that comes close, and not soon after the last one. The further away the library is, the more it counts (`lift`)"""
+        best = max(self.fit(text, [(t, None, 0) for t in C]), default=0); self.lift = 8*max(0, FAR - best)
+        if not self.made or C and (self.n - self.alone < APART or best >= FAR): return {}
+        said = {" ".join(plain(self.words_of(p[0]))) for p in C.values()}; X = [x for a in dict.fromkeys(A) if (x := re.match(r"[^.!?]*[.!?]*", a)[0].strip()) and plain(x) != plain(text) and " ".join(plain(x)) not in said and not LOOSE.search(x) and not x.endswith("?") and not knows.OTHER.search(x) and self.voice.could(x)]
+        G = sorted(zip(self.fit(text, [(x, None, 0) for x in X]), X), key=lambda m: -m[0]); return {x: [{"id": 0, "how": "build", "say": x, "parts": [self.voice.could(x)]}] for g, x in (G[:1] if C else G[:3]) if not C or g > best}
 
     def trust(self, text, L, C, close, asking=False):
         """What speaks for each answer besides the small brain itself. Real old lines are wittier than his own glued ones, and there his own judge knows more than the small brain (measured: .28 against .03); about glued sentences the small brain knows more (.28 against .14). "Talks more": sentences that were thought of together belong together"""
         old = [C[t][0]["id"] if len(C[t]) == 1 and C[t][0]["how"] == "full" else None for t in L]; real = [all(p["how"] == "full" for p in C[t]) for t in L]
-        return [2*r + (8 if r else 3)*g + 3*(min(len(C[t]), LONG[self.more]["until"]) - 1) + (asking and ASKS(t)) - self.mades(C[t]) for t, r, g in zip(L, real, self.fit(text, [(t, i, close.get(i, 0)) for t, i in zip(L, old)]))]
+        return [2*r + (8 if r else 3)*g + 3*(min(max(len(C[t]), 1 + ONLY(C[t])), LONG[self.more]["until"]) - 1) + (asking and ASKS(t)) - self.mades(C[t]) + ONLY(C[t])*self.lift for t, r, g in zip(L, real, self.fit(text, [(t, i, close.get(i, 0)) for t, i in zip(L, old)]))]
 
     def further(self, H, play, asking, until, tale=False):
         """A small brain seldom gets three good sentences right at once, so he says what he has and then thinks about the next one (fewer drafts: it has to be quick), until there are enough"""
@@ -831,11 +845,12 @@ class Brain:
     def reply(self, text, silent=False, more=False, heard=False):
         """silent: the person said nothing for a while, so he starts by himself. more: he likes to talk (never when somebody is sad: then he listens). heard: the words came from the microphone"""
         text = SILENCE if silent else re.sub(r"\s+", " ", text).strip()[:400]; text = self.you.right(text) if heard and not self.guest else text; k = key(); self.sad = CARE and (self.sad if silent else bool(SAD.search(text))); self.more = more and not self.sad; self.made = LONG[self.more]["made"] if self.voice and settings().get("voice") and self.voice.there() else 0; fumble = self.may_fumble(text); asking = self.may_ask(text); self.asks, self.meant = [], []; t = time.time(); brain, note = "simple", ""
-        play = mood = meaning = None
+        play = mood = meaning = None; self.spoke = t
         if not silent and (o := records.order(text, self.history[-1] if self.history else "")): return self.obey(text, *o, t)
         if not silent and not self.sad and self.records and self.records.wants(text, self.history[-1] if self.history else ""): return self.music(text, t)
         if not silent and not self.sad and self.jokes and self.jokes.wants(text, self.history[-1] if self.history else "") and (L := self.jokes.pick({**self.clips, **self.funny}, lambda i: self.ago(i) + self.rng.random())): return self.joke(text, L, t)
         if not silent and not self.guest and (W := knows.wants(text)) and (play := self.tell(W)): return self.at_once(text, play, "you", t)
+        if not silent and knows.yours(text, self.history[-2] if len(self.history) > 1 else "") and (play := self.my_name(text, asking, heard)): return self.at_once(text, play, "name", t)
         if not silent and countdown.wants(text) and (play := self.count_down()): return self.at_once(text, play, "countdown", t)
         away = 0 if self.guest or not self.seen else (t-self.seen)/86400
         if not self.guest: self.seen = t
@@ -868,7 +883,7 @@ class Brain:
         if play and said(play[-1]).rstrip().endswith("?"): self.quiet = 0; self.asked = (self.asked + [" ".join(plain(said(play[-1])))])[-40:]
         else: self.quiet += 1
         self.remember(play)
-        self.learn("(says nothing)" if silent else text, " / ".join(said(p) + (" (slipped away)" if p["how"] == "drift" else "") for p in play))
+        self.spoke = time.time(); self.learn("(says nothing)" if silent else text, " / ".join(said(p) + (" (slipped away)" if p["how"] == "drift" else "") for p in play))
         if not silent and not self.guest: self.you.learn(text, not brain.startswith("Offline"), heard)
         return {"play": [self.full(p) for p in play],
                 "mood": mood, "meaning": meaning, "brain": brain, "note": note, "took": round(time.time() - t, 2)}
@@ -920,6 +935,16 @@ class Brain:
             ways = [(x+".", P) for x in ways if (P := self.build(x, False))]
             if not ways: return None
             say, P = min(ways, key=lambda x: (self.n - self.when.get(core(x[0]), -10**6) <= self.rest, len(x[1]))); play.append({"id": 0, "how": "build", "say": say, "parts": P})      # not the same words as a moment ago
+        return play
+
+    def my_name(self, text, asking, heard):
+        """"What is your name?": "My name is" + "Static". No old show has that word, so without the stand-in voice the brain answers"""
+        ways = [(x, P) for x in self.rng.sample(["My name is Static.", "I'm Static."], 2) if (P := self.build(x, False))]
+        if not ways: return None
+        if not self.guest: self.you.learn(text, self.setting()["model"] != OFFLINE, heard)
+        say, P = min(ways, key=lambda x: self.n - self.when.get(core(x[0]), -10**6) <= self.rest); play = [{"id": 0, "how": "build", "say": say, "parts": P}]
+        new = re.search(r"(?i)\bmy name(?:'s| is)|\bi'?m called\b|\bme llamo\b", text) and not knows.TOLD.search(text); L = knows.MEET if new else knows.ASK if asking and not self.guest and not self.you.name() else ()
+        if L := [i for i, c in self.clips.items() if c["text"] in L and not self.just(i)]: play.append({"id": min(L, key=lambda i: (-self.ago(i), self.rng.random())), "how": "full"})
         return play
 
     def count_down(self):

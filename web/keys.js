@@ -3,7 +3,7 @@
 import { plays } from "./radio.js";
 const KIND = { big: 0, on: 1, off: 2, tick: 3, key: 4 }, TAKES = 4, UP = .2, STEP = 4, last = {};      // four takes of each, a second apart; it comes up again at .2 s. STEP: a knob ticks every 4 of its 100
 let B = null, sound, loud, held = null, ticked = 0, finger = false;
-export const quiet = () => localStorage.keys === "0";
+export const quiet = () => localStorage.keys !== "1";                          // off at the start, and soft
 async function load() {                                                      // ready before the first press
   const get = async end => new (window.OfflineAudioContext || webkitOfflineAudioContext)(1, 1, 48000).decodeAudioData(await fetch("snd/keys." + end).then(r => { if (!r.ok) throw new Error("no keys"); return r.arrayBuffer(); }));
   B = plays.ogg ? await get("ogg").catch(() => get("wav")) : await get("wav");
@@ -11,7 +11,7 @@ async function load() {                                                      // 
 async function play(kind, up, soft = 1) {
   if (!B || quiet()) return; const { ctx } = sound(), t = performance.now(); if (ctx.state !== "running") { await ctx.resume(); if (performance.now() - t > 250) return; }      // a sound that comes too late is worse than none
   let n = last[kind] ?? 0; if (!up || kind === "on" || kind === "off") { do n = Math.floor(Math.random() * TAKES); while (n === last[kind]); last[kind] = n; }      // never the same take twice
-  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = B; g.gain.value = .4 * soft * Math.min(1.2, (loud() / 75) ** .75); s.connect(g).connect(ctx.destination); s.start(0, KIND[kind] * TAKES + n + (up ? UP : 0), up ? .55 : .19); played.push(kind + (up ? " up" : ""));
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = B; g.gain.value = .22 * soft * Math.min(1.2, (loud() / 75) ** .75); s.connect(g).connect(ctx.destination); s.start(0, KIND[kind] * TAKES + n + (up ? UP : 0), up ? .55 : .19); played.push(kind + (up ? " up" : ""));
 }
 export const played = [];                                                    // what sounded, for the tests
 export const down = kind => { held = kind; play(kind); }, up = () => { if (held) play(held, true); held = null; };

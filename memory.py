@@ -25,7 +25,7 @@ MOST, CLOSE = 40, .62                                      # so many things abou
 def about(text):
     """-> [(place, sentence)]: the sentences that say something lasting about the person, in their own words"""
     out = []; text = re.sub(r"(?i)\bd\. ?j\b\.?", "DJ", re.sub(r"(?i)\bim\b(?= )", "I'm", text))      # "im a d.j." is typed quickly
-    for s in re.findall(r"[^.!?]+[.!?]*", re.sub(r"(?i),? (?:and|but|y) (?=(?:i|i'm|my|mi|soy|tengo)\b)|, (?=(?:my|i'm)\b)", ". ", text.replace("’", "'"))):      # "My name is Al, and I am tired today": only the first half lasts
+    for s in re.findall(r"[^.!?]+[.!?]*", re.sub(r"(?i),? (?:and|but|y) (?=(?:i|i'm|my|mi|soy|tengo)\b)|, (?=(?:my|i'm)\b)|(?:,| and|, and) (?=(?:what|who|how|where|you|do you|are you|can you)\b)| (?=(?:what(?:'s| is) your|and you)\b)", ". ", text.replace("’", "'"))):      # "My name is Al, and I am tired today": only the first half lasts. "My name is Al, what is yours?": the question goes, the name stays
         s = s.strip(); s = s[:1].upper() + s[1:]
         if 1 < len(plain(s)) < 18 and not NOW.search(s):
             for p, k in ABOUT:

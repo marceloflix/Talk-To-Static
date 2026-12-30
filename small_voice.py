@@ -87,22 +87,26 @@ class Voice:
         try: heard = self.ears and self.ears(self.sound(self.part(words, end)["id"])[0])
         except Exception: heard = None
         return None if heard is None else same(words, heard)
+    def could(self, x):
+        """A whole made sentence that nobody checked yet, or None: too long, thrown out, or with numbers"""
+        x = re.sub(r"\s+", " ", x).strip(); w = plain(x); words = x.rstrip(".!?, ")
+        return self.part(words, "?" if x.endswith("?") else ".") if 2 <= len(w) <= 10 and " ".join(w) not in self.no and not re.search(r"\d", words) else None
     def sentence(self, x):
-        """A whole made sentence, only when nothing else can say it, and only when the ears understand it now"""
-        x = re.sub(r"\s+", " ", x).strip(); w = plain(x); t = " ".join(w); end = "?" if x.endswith("?") else "."; words = x.rstrip(".!?, ")
-        if not 2 <= len(w) <= 10 or t in self.no or re.search(r"\d", words): return None
+        """A whole made sentence, only when the ears understand it now"""
+        if not (p := self.could(x)): return None
+        words, end = self.known[p["id"]]; t = " ".join(plain(x))
         if not self.can(t, end):
             if not self.listen(words, end): return None
             self.learnt(t, end)
-        return self.part(words, end)
+        return p
     def learnt(self, t, end): self.mine[t] = "".join(e for e in ENDS if e == end or e in self.mine.get(t, "")); self.keep()
     def want(self, t):
         if t not in self.wishes and self.new(t): self.wishes = [*self.wishes, t][-60:]
-    def study(self, most=3):
-        """After a talk: the ears listen to a few words that were missing. The next time Static can say them"""
+    def study(self, most=3, stop=lambda: False):
+        """After a talk: the ears listen to a few words that were missing. The next time Static can say them. stop: somebody talks again, and Static needs the whole laptop for the answer"""
         for t in self.wishes[-most:]:
-            L = [self.listen(t, e) for e in ENDS]
-            if None in L: return                         # the ears sleep: another time
+            L = [None if stop() else self.listen(t, e) for e in ENDS]
+            if None in L: return                         # the ears sleep, or somebody talks: another time
             self.wishes.remove(t); self.mine[t] = "".join(e for e, ok in zip(ENDS, L) if ok); self.keep()      # "": not to be understood, so it is not tried again
     def mark(self, i, how):
         """The x or the ✓ on a made word. False: it is not one of these"""

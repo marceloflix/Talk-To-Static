@@ -19,3 +19,12 @@ def job(L):
         if m := re.search(r"(?i)\bi work ((?:at|in|for|with)\b[\w' -]+?)[.!]*$", s): return m[1], False
     return ("DJ", True) if any(re.search(r"(?i)\bd\.?j\b", s) for s in L) else None      # "I like to DJ."
 def age(L): return next((m[1] for s in L if (m := re.search(r"(?i)\bi(?:'m| am) ([\w -]+?) years old", s))), None)
+
+# "What is your name?"
+YOURS = re.compile(r"(?:\bwhat(?:'?s| is| was)? your (?:real |first )?name(?: then)?|\bwho are you(?: then)?|\bdo you have a name|\btell me your (?:real |first )?name|\b(?:how|what) (?:do|can|should|shall) (?:i|we|they|people) call you|^\W*(?:and )?your name|\bc[oó]mo te llamas|\bcu[aá]l es tu nombre|^\W*(?:y )?qui[eé]n eres)" + END, I)
+BACK = re.compile(r"(?:\bwhat(?:'?s| is| about) yours|\band yours|\btell(?:ing)? me yours|\band (?:what about )?you|\by (?:t[uú]|el tuyo))" + END, I); NAME = re.compile(r"\b(?:my name|me llamo|mi nombre)\b", I); TOLD = re.compile(r"\b(?:already|told you|ya te)\b", I)
+def yours(text, before=""):
+    """Does the person want to know Static's name? Also "My name is Al, and yours?". before: what the person said last"""
+    t = text.strip().replace("’", "'"); return bool(YOURS.search(t) or BACK.search(t) and (NAME.search(t) or len(BACK.sub("", t).split()) < 2 and NAME.search(before)))
+OTHER = re.compile(r"\bmy name(?:'s| is| was)\b|\bstatic\b|\blanguage model\b|\bA\.?I\b|\bi(?:'m| am) (?:just |only )*(?:an? )?(?:\w+ )?(?:program|code|assistant|software)\b|\bmy (?:code|programming)\b|\b(?:is|just) (?:just )?code\b|\bprocess(?:ing)? (?:information|data)\b", I)      # not in a normal answer: "I'm just a program." (an old radio does not talk like that), "My name is John.", and Static's own name only when somebody asks (a small brain that said it once says it again and again)
+MEET = ("Pleased to meet you.", "I'm glad to meet you.", "I'm very happy to know you."); ASK = ("What's your name?", "What is your name?")

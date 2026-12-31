@@ -27,8 +27,18 @@ while need - seen:      # every file that is named in the page, and in the files
     if f == "app.js": need |= {x for x in re.findall(r"""(?:img|snd|fonts)/[\w./-]+\.(?:webp|ogg|json|woff2|mp4|svg)""", page.decode())}
 ok(f"all {len(seen)} files of the page were asked for", len(seen) > 12)
 code, b, _ = ask("/api/say", {"text": "hello"}); r = json.loads(b); ok("an answer brings its sounds along", code == 200 and {str(clip["id"]), str(word["id"])} <= set(r["snd"]) and base64.b64decode(r["snd"][str(clip["id"])])[:4] == b"OggS")
-ok("and nothing of the owner", r["note"] == r["brain"] == "")
+ok("and nothing of the owner", r["note"] == r["brain"] == "" and r["room"] is None)
 s = json.loads(ask("/api/status")[1]); ok("the status says guest, without key or model", s.get("guest") and not {"key", "model", "models", "brains", "get"} & set(s))
 ok("closed for guests: settings, key, family, throwing away, the lists", all(ask(p, {})[0] == 403 for p in ("/api/settings", "/api/key", "/api/family", "/api/flag", "/api/brain", "/api/feed", "/api/feed/file")) and all(ask(p)[0] == 404 for p in ("/lib.json", "/api/family", "/api/records", "/api/brain", "/api/feed", "/test.html", "/../.env", "/clips/../clips.json")))
 ok("another website may not ask in his name", ask("/api/say", {"text": "x"}, Origin="https://example.com")[0] == 403)
+bee, was = server.bee, server.brain.settings; server.brain.settings = lambda: {**was(), "model": server.brain.OFFLINE}
+with bee.talk_of({}): one = bee.guest and bee.setting()["model"] != server.brain.OFFLINE
+with bee.talk_of({}, True): two = bee.guest and bee.setting()["model"] == server.brain.OFFLINE
+server.brain.settings = was; ok("a guest has Flash-Lite, a trusted one the brain that you chose, and both a talk of their own", one and two and not bee.guest and not bee.trusted)
+server.door.give(True); s = json.loads(ask("/api/status")[1]); ok("for a while every option: the page is the owner's page", not s.get("guest") and {"key", "model", "models", "voice"} <= set(s))
+ok("and every setting can be reached", [ask(p, {"model": "none"})[0] for p in ("/api/settings", "/api/key", "/api/flag")] == [400]*3 and all(ask(p)[0] == 200 for p in ("/api/family", "/api/brain", "/api/feed", "/api/records")))
+bee.you.L, mine = [{"place": "name", "text": "My name is Zorb.", "when": "", "out": True}], bee.you.L; got = ask("/api/you"), ask("/api/you", {}); kept = [x["text"] for x in bee.you.L]; bee.you.L = mine
+ok("what Static remembers about the owner stays closed, and 'Forget me' does not touch it", all(c == 200 and json.loads(b) == {"lines": []} for c, b, _ in got) and kept == ["My name is Zorb."])
+ok("still nothing without the secret word, from another website, or of the talks", ask("/api/status", Cookie="")[0] == 403 and ask("/api/settings", {"model": "none"}, Cookie="")[0] == 403 and ask("/api/settings", {"model": "none"}, Origin="https://example.com")[0] == 403 and ask("/lib.json")[0] == ask("/test.html")[0] == 404)
+server.door.halt = lambda: None; server.door.stop(); ok("the link is turned off: a guest is a guest again", not server.door.all() and ask("/api/settings", {"model": "none"})[0] == 403 and json.loads(ask("/api/status")[1]).get("guest"))
 door.shutdown(); box.cleanup(); print("ALL GOOD" if not bad else f"{bad} WRONG"); sys.exit(bool(bad))

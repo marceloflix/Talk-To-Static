@@ -19,7 +19,7 @@ $("#plate").innerHTML = `<g class="numbers" fill="#f6ecd2" stroke="none">` + Arr
   + NUM.map((n, i) => { const [x, y] = polar(142, A0 + i * 40); return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="29" font-weight="500">${n}</text>`; }).join("") + `<circle r="191" fill="none" stroke="#f6ecd2" stroke-width="1.2" opacity=".55"/></g>`;
 const needle = $("#needle"), shade = $("#shade"), rim = $("#rim"), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const station = c => { let h = 7; for (const x of c.show || "") h = (h * 31 + x.charCodeAt(0)) % 9973; return A0 + 6 + h / 9973 * (A1 - A0 - 12); };
-let pos = -60, goal = -60, speed = 0, drawn = 999;
+let pos = -60, goal = -60, speed = 0, drawn = 999, turned = 0;
 
 // ---------- the magic eye: a green tube. Without sound it is completely dark. With sound the light grows out of the top to both sides and closes to a ring when it is loud; it shines on the dial, and fades quickly, so that you see every syllable ----------
 const cv = $("#eye"), g2 = cv.getContext("2d"), holder = cv.parentElement, wave = new Float32Array(1024); const tube = new Image(); tube.onload = () => { seen = ""; }; tube.src = "img/eye.webp"; let S = 0, lvl = 0, tail = 0, mic = 0, shown = 0, seen = "";      // lvl: how far it is open now. tail: the light that is still fading. mic: how loud you are. shown: only for the tests, without sound
@@ -37,7 +37,8 @@ let before = 0;
 (function move(now = 0) {
   const dt = Math.min(.1, (now - before) / 1000 || .016); before = now;      // seconds since the last picture: the eye is as quick on every screen
   if (state === "thinking" && Math.abs(goal - pos) < 5) goal = A0 + Math.random() * (A1 - A0);
-  speed += (goal - pos) * (state === "thinking" ? .005 : .022); speed *= .83; pos += speed; if (Math.abs(pos - drawn) > .02) { drawn = pos; needle.style.transform = `rotate(${pos}deg)`; shade.style.transform = `translate(1.3%, 2%) rotate(${pos}deg)`;
+  speed += (goal - pos) * (state === "thinking" ? .005 : .022); speed *= .83; pos += speed; if (Math.abs(pos - drawn) > .02 && (state !== "thinking" || now - turned > 30)) { drawn = pos; turned = now;      // while he thinks 30 pictures a second are enough: every picture takes something from the graphics card, and with this page in front the offline brain was only half as fast (measured on 2026-12-30)
+  needle.style.transform = `rotate(${pos}deg)`; shade.style.transform = `translate(1.3%, 2%) rotate(${pos}deg)`;
   rim.style.transform = `rotate(${(pos * 1.5) % FLUTE}deg)`; }            // it turns by less than one groove at a time, so the light on the knob stays where the window is
   let v = shown; if (shown) { } else if (state === "listening") { v = mic; mic *= .93; } else if (radio) { v = 0; radio.meter.getFloatTimeDomainData(wave); for (const x of wave) v += x * x; v = Math.sqrt(v / 1024); }      // his voice, a record, the tuning, or you
   v = Math.min(1, Math.max(0, v - .005) * 6.8); if (calm && v > .05) v = .7; lvl = Math.max(lvl + (v - lvl) * (1 - Math.exp(-dt / .012)), lvl * Math.exp(-dt / .056)); if (lvl < .004) lvl = 0; tail = Math.max(lvl, tail * Math.exp(-dt / .15) - .001);      // it opens at once and closes with every syllable, like in the film
@@ -95,7 +96,7 @@ async function say(text, alone, byEar) {
       if (m.how === "drift") wait(m.out, () => { line.classList.add("gone"); });
     } });
     wait(p.end, async () => { if (id !== turn) return; if (r.music) { await evening(r.music, id, row.lastChild, text); if (id !== turn) return; } if (!free.checked) return set("idle"); wait(Math.max(p.end, ctx.currentTime) + .15 + (ctx.outputLatency || 0), () => id === turn && (free.checked ? listen() : set("idle"))); });      // the loudspeaker is a little behind: the last word must be out before he listens
-    info(r.note || (null));
+    info(r.note || null).then(() => r.room && !r.note && space(r.room));
   } catch (e) { if (id === turn) { hush(); set("idle"); line.textContent = e.message; } }
 }
 
@@ -277,8 +278,12 @@ turnable("volume", 75, v => { radio.volume = v; });
 free.checked = localStorage.free === "1"; free.onchange = () => { localStorage.free = free.checked ? "1" : "0"; if (!free.checked) { guard?.(); if (state === "listening" && !holding) { still(); line.textContent = "\u00a0"; } } else if (radio?.disc) doorman(turn); };      // off is off: also the microphone that listens through the music
 $("#keys").checked = !keys.quiet(); keys.start(sound, () => +$("#volume").value);      // the sounds of the controls (keys.js)
 $("#more").checked = localStorage.talks !== "0"; $("#more").onchange = e => { localStorage.talks = e.target.checked ? "1" : "0"; };
+function space(r) {                                                         // the offline brain sees only so much of a talk: how full that is. About 23 seconds for a question and its answer, measured in real talks
+  $("#room-left")?.remove(); if (!r) return; const e = document.createElement("span"), m = Math.round(r.left * 23 / 60); e.id = "room-left"; e.textContent = ` · memory ${r.full}%`;
+  e.title = `So much of its memory this talk takes. ${r.left ? `About ${r.left} more question${r.left > 1 ? "s" : ""} fit${r.left > 1 ? "" : "s"}${m > 1 ? `, ${m} minutes` : ""}. ` : ""}Then the oldest part goes by itself, and the talk goes on. What you say about yourself stays.`; $("#info").append(e);
+}
 async function info(note) {
-  const s = await fetch("/api/status").then(r => r.json()); if (s.guest) guest(s); faint = s.faint?.[0] ? s.faint : []; $("#info").textContent = note || `${s.clips} clips${s.words ? ` and ${s.words} words` : ""}${s.verified ? ` · ${s.verified} checked` : " · not checked yet"} · ${s.guest ? "you are Static's guest" : s.key || s.model === "offline" ? s.models[s.model].name + (s.model === "offline" ? ", " + EFFORT[s.effort] : "") : Object.values(s.brains).includes(0) ? "Offline" : "simple brain"}`;
+  const s = await fetch("/api/status").then(r => r.json()); if (s.guest) guest(s); faint = s.faint?.[0] ? s.faint : []; $("#info").textContent = (note || `${s.clips} clips${s.words ? ` and ${s.words} words` : ""}${s.verified ? ` · ${s.verified} checked` : " · not checked yet"} · ${s.guest ? "you are Static's guest" : s.key || s.model === "offline" ? s.models[s.model].name + (s.model === "offline" ? ", " + EFFORT[s.effort] : "") : Object.values(s.brains).includes(0) ? "Offline" : "simple brain"}`); space(note ? null : s.room);
   const n = x => x.toLocaleString("en-US"); $("#crate").textContent = `${n(s.clips)} clips, ${n(s.words)} words`; offline = s.ears; $("#ears").disabled = !s.ears; if (s.guest) return s;
   $("#standin").hidden = !s.standin; $("#voice").checked = s.voice;          // the stand-in voice for missing words: only when this computer can make it
   if (document.activeElement !== $("#model") && document.activeElement !== $("#effort") && $("#get").hidden) brains(s); if (s.get.name && !fetching) coming();
@@ -309,7 +314,7 @@ async function coming() {                                                  // an
 $("#get").onclick = async () => { const name = $("#effort").value; $("#msg").textContent = ""; try { known.get = await post("/api/brain", known.get.name === name ? { stop: true } : { get: name }); if (!fetching) coming(); } catch (x) { $("#msg").textContent = x.message; } };
 $("#setup").addEventListener("close", () => { if (known) brains(known); });      // a brain you only looked at is not the one that answers
 const knows = async d => { try { const L = (d ? await post("/api/you", d) : await fetch("/api/you").then(r => r.json())).lines, p = $("#you"); p.textContent = L.length ? L.slice(-2).reverse().join(" ") + (L.length > 2 ? ` And ${L.length - 2} more.` : "") : "Nothing yet. Say your name, or what you do."; p.title = L.join("\n"); $("#forget").hidden = !L.length; } catch { } };      // what lasts about you, also after Reset
-$("#forget").onclick = () => knows({ forget: true });
+$("#forget").onclick = () => knows({ forget: true }).then(() => info());
 const SOUND = /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac|wma|mp4|webm)$/i;
 async function feeding(was) {                                              // new recordings: a folder goes in, checked clips come out (feed.py)
   try { const s = await fetch("/api/feed").then(r => r.json()); $("#feedtext").textContent = s.line || "A folder of old shows. Only clear lines stay."; $("#feed").textContent = s.on ? "Stop" : "Choose"; if (s.on) setTimeout(feeding, 2000, true); else if (was) setTimeout(info, 12000); } catch { }
@@ -358,7 +363,7 @@ async function again(all) {                                                  // 
   try { await post("/api/reset", {}); if (all) await post("/api/you", {}); info(); } catch (e) { line.textContent = e.message; }
 }
 const wake = () => fetch("/api/warm/brain", { method: "POST" }).catch(() => {});      // the offline brain needs a few seconds to wake up; the others ignore this
-$("#text").addEventListener("focus", wake); wake(); info(); window.bee = { say, silent, listen, disc: () => !!radio?.disc, look: (s, text, clip) => { set(s); shown = s === "playing" ? .09 : 0; if (text) line.textContent = text; if (clip) { air(...brief(clip.show)); goal = pos = station(clip); } $("#hint").hidden = s !== "idle"; }, add, get state() { return state; } };
+$("#text").addEventListener("focus", wake); wake(); info(); window.bee = { say, silent, listen, space, disc: () => !!radio?.disc, look: (s, text, clip) => { set(s); shown = s === "playing" ? .09 : 0; if (text) line.textContent = text; if (clip) { air(...brief(clip.show)); goal = pos = station(clip); } $("#hint").hidden = s !== "idle"; }, add, get state() { return state; } };
 
 // ---------- the four screws ----------
 const screws = [...document.querySelectorAll(".screw")], loose = s => s.classList.contains("loose"), tighten = () => screws.forEach(s => s.classList.remove("loose"));

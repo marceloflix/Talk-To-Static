@@ -1,6 +1,7 @@
 """The family link: people you choose talk to Static from their own phone or computer, while this laptop is on.
 A small program from Cloudflare (cloudflared, no account) gives a secure address for a second door of the app, on port 8766. Behind that door a guest can talk, listen and
-start over, and nothing else: no key, no settings, no throwing clips away. The address holds a secret word; without it the door stays shut. A new link kills the old one."""
+start over, and nothing else: no key, no settings, no throwing clips away. The address holds a secret word; without it the door stays shut. A new link kills the old one.
+python3 family.py all: for a while guests get every option and setting that the owner has (their talk stays their own, and the owner's talks and memory stay closed). It ends when the link is turned off, or with: python3 family.py normal"""
 import datetime, hmac, json, os, re, secrets, signal, subprocess, threading, time
 
 DAY = 150             # answers a day for all guests together: about 300 of Google's 500 free questions, the rest stays for the owner
@@ -44,7 +45,12 @@ class Family:
                 raise RuntimeError("I could not make a link. Is the internet on? Try again in a minute.")
             self.guests = {}; self.d.update(pid=p.pid, url=url, secret=secrets.token_urlsafe(18)); self.save(); return self.link()
     def stop(self):
-        with self.lock: self.halt(); self.guests = {}
+        with self.lock: self.halt(); self.guests = {}; self.give(False)
+    def all(self): return os.path.exists(self.file + ".all")      # a file of its own, so that it works while the app runs
+    def give(self, on):
+        """Every option and setting for the guests, or only talking and listening"""
+        if on: open(self.file + ".all", "w").close()
+        elif self.all(): os.unlink(self.file + ".all")
     def halt(self):
         if self.on():
             os.kill(self.d["pid"], signal.SIGTERM)
@@ -82,4 +88,5 @@ if __name__ == "__main__":      # python3 family.py off: tools/work.sh pause use
     import sys
     f = Family(os.path.join(os.path.dirname(os.path.abspath(__file__)), "library/family.json"), 8766)
     if sys.argv[1:] == ["off"]: was = f.on(); f.stop(); print("the family link is off" if was else "", end="\n" if was else "")
-    else: print(f.link() or "no family link")
+    elif sys.argv[1:] in (["all"], ["normal"]): f.give(sys.argv[1] == "all"); print("guests have every option and setting, until the link is turned off" if f.all() else "guests can only talk and listen")
+    else: print(f.link() or "no family link", "(with every option and setting)" if f.all() else "")

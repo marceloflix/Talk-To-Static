@@ -91,7 +91,7 @@ def wish(d): return str(d.get("text", ""))[:400], [str(x) for x in d["had"][:200
 
 def status():
     c = bee.clips.values()
-    return {"faint": random.sample([x["id"] for x in c if x["dur"] > 1.6] or [0], min(12, sum(x["dur"] > 1.6 for x in c) or 1)), "clips": len(c), "words": len({x["text"].lower() for x in bee.single.values()}), "verified": sum(bool(x.get("verified")) for x in c), "key": bool(brain.key()), **brain.settings(), "models": brain.MODELS, "brains": {n: get_brain.gb(n) for n in brain.local_brain.BRAINS}, "get": fetch.status(), "standin": bool(bee.voice.ready), "ears": ears.there(), "recordings": os.path.isdir(RAW)}
+    return {"faint": random.sample([x["id"] for x in c if x["dur"] > 1.6] or [0], min(12, sum(x["dur"] > 1.6 for x in c) or 1)), "clips": len(c), "words": len({x["text"].lower() for x in bee.single.values()}), "verified": sum(bool(x.get("verified")) for x in c), "key": bool(brain.key()), **brain.settings(), "models": brain.MODELS, "brains": {n: get_brain.gb(n) for n in brain.local_brain.BRAINS}, "get": fetch.status(), "standin": bool(bee.voice.ready), "ears": ears.there(), "recordings": os.path.isdir(RAW), "room": bee.room()}
 
 
 class Ears:
@@ -234,10 +234,10 @@ class H(BaseHTTPRequestHandler):
             if not bee.clips: return self.send(400, {"error": "No clips yet. Open Set up and feed me a folder of old radio shows."})
             if not (t or d.get("silent")): return self.send(400, {"error": "nothing to say"})
             with lock:
-                r = bee.reply(t, silent=not t, more=bool(d.get("more")), heard=bool(d.get("heard")))
-                if not d.get("test"): talk.answer(t, r, str(d.get("quick") or "")[:80])
+                brain.local_brain.SPENT.clear(); r = bee.reply(t, silent=not t, more=bool(d.get("more")), heard=bool(d.get("heard")))
+                if not d.get("test"): talk.answer(t, r, str(d.get("quick") or "")[:80], brain.local_brain.steps())
             if bee.late and brain.settings()["model"] == brain.OFFLINE: threading.Thread(target=wake, daemon=True).start()
-            return self.send(200, r)
+            return self.send(200, {**r, "room": bee.room()})
         if self.path == "/api/hold": return self.send(200, {"clip": bee.hold()})      # while he thinks, so without the lock
         if self.path == "/api/next":                     # the record is over and nobody said anything
             with lock: return self.send(200, bee.next_record(*wish(d)))
@@ -248,7 +248,7 @@ class H(BaseHTTPRequestHandler):
             if brain.settings()["model"] == brain.OFFLINE: threading.Thread(target=off.start, daemon=True).start()
             return self.send(200, {})
         if self.path == "/api/you":                      # Set up > Forget me
-            with lock: bee.you.forget(); bee.known = None
+            with lock: bee.you.forget(); bee.fresh()     # also what was said in this talk, as if you say "forget me"
             return self.send(200, {"lines": bee.you.lines()})
         if self.path == "/api/flag":
             L, how = d.get("ids"), d.get("how"); word = {"bad": "threw", "good": "liked", "": "undid"}.get(how)
@@ -294,6 +294,9 @@ class Guest(H):
     SAFE = [("X-Robots-Tag", "noindex, nofollow"), ("Referrer-Policy", "no-referrer"), ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY")]
     def shut(self): self.send(403, family.SHUT, TYPES[".html"], self.SAFE)
     def name(self): return door.guest(self.headers.get("Cookie"))
+    def local(self):
+        """For a while a guest has every option and setting of the owner (family.py, "all"): then his page counts as the owner's own"""
+        o = self.headers.get("Origin"); return door.all() and bool(self.name()) and (o is None or o.split("//")[-1] == self.headers.get("Host"))
     def carry(self, r, wav=False):
         """The sounds travel inside the answer (snd): a guest far away would lose another trip there and back to ask for them"""
         def one(i):
@@ -309,6 +312,9 @@ class Guest(H):
             page = open(os.path.join(WEB, "index.html"), "rb").read().replace(b"<head>", b'<head>\n<base href="/">', 1)
             return self.send(200, page, TYPES[".html"], [*self.SAFE, ("Set-Cookie", door.cookie(name or os.urandom(8).hex(), self.headers.get("X-Forwarded-Proto") == "https"))])
         if not name: return self.shut()
+        if door.all() and p == "/api/you": return self.send(200, {"lines": []}, more=self.SAFE)      # what Static remembers about the owner stays closed
+        if door.all() and p in ("/api/records", "/api/family", "/api/brain", "/api/feed"): return H.do_GET(self)
+        if door.all() and p == "/api/status": return self.send(200, {**status(), "room": None}, more=self.SAFE)
         if p == "/api/status":
             s = status(); return self.send(200, {**{k: s[k] for k in ("faint", "clips", "words", "verified", "ears")}, "guest": True}, more=self.SAFE)
         if p not in ("/", "/snd/dial.json") and (p.endswith((".html", ".json")) or p.startswith("/api/")): return self.send(404, {"error": "not found"})
@@ -316,7 +322,10 @@ class Guest(H):
         self.file(p, [*self.SAFE, *([("Cache-Control", "private, max-age=86400")] if p.startswith(("/clips/", "/music/", "/img/", "/fonts/", "/snd/", "/trailer")) else [])])
     def do_POST(self):
         name, o = self.name(), self.headers.get("Origin"); kind = self.headers.get("Content-Type") or ""
-        if not name or self.path not in family.OPEN or not o or o.split("//")[-1] != self.headers.get("Host"): return self.send(403, {"error": "Not for guests."})
+        full = door.all()
+        if not name or self.path not in family.OPEN and not full or not o or o.split("//")[-1] != self.headers.get("Host"): return self.send(403, {"error": "Not for guests."})
+        if self.path == "/api/you": door.forget(name); return self.send(200, {"lines": []})      # "Forget me": his own talk, never the owner's memory
+        if self.path not in family.OPEN or full and self.path == "/api/warm/brain": return H.do_POST(self)
         try: n = int(self.headers.get("Content-Length") or 0)
         except ValueError: n = -1
         if self.path == "/api/warm/brain": return self.send(200, {})
@@ -331,15 +340,15 @@ class Guest(H):
         except ValueError: return self.send(400, {"error": "bad request"})
         if self.path == "/api/hold": return self.carry({"clip": bee.hold()}, d.get("wav"))
         if self.path == "/api/next":
-            with lock, bee.talk_of(door.talk(name)): r = bee.next_record(*wish(d))
+            with lock, bee.talk_of(door.talk(name), full): r = bee.next_record(*wish(d))
             return self.carry(r, d.get("wav"))
         if self.path == "/api/reset": door.forget(name); return self.send(200, {})
         t = str(d.get("text", "")).strip()[:400]
         if not (t or d.get("silent")) or not bee.clips: return self.send(400, {"error": "nothing to say"})
-        no = door.may()
+        no = "" if full and brain.settings()["model"] == brain.OFFLINE else door.may()      # the limit guards the owner's free questions at Google
         if no: return self.send(429, {"error": no})
-        with lock, bee.talk_of(door.talk(name)): r = bee.reply(t, silent=not t, more=bool(d.get("more")))
-        self.carry({**r, "note": "", "brain": ""}, d.get("wav"))      # what a guest says is not saved
+        with lock, bee.talk_of(door.talk(name), full): r = bee.reply(t, silent=not t, more=bool(d.get("more"))); r = {**r, "room": bee.room()}
+        self.carry(r if full else {**r, "note": "", "brain": "", "room": None}, d.get("wav"))      # what a guest says is not saved
 
 
 if __name__ == "__main__":

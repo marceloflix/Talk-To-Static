@@ -54,9 +54,23 @@ class Model:
 
     last = 0                                             # when it was asked something for the last time
     def post(self, path, body, timeout):
-        self.last = time.time()
+        self.last = t = time.time()
         q = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer "+KEY})
-        return json.load(urllib.request.urlopen(q, timeout=timeout))
+        r = json.load(urllib.request.urlopen(q, timeout=timeout)); x = r.get("timings") or {} if isinstance(r, dict) else {}
+        SPENT.append(("read and write" if body.get("n", 1) > 1 else "choose" if "logprobs" in body else "search", round(time.time()-t, 2), x.get("prompt_n"), round(x.get("prompt_ms", 0)/1000, 2), round(x.get("predicted_per_second", 0)))); del SPENT[:-60]
+        return r
+
+
+SPENT = []
+def steps():
+    """Where the time of the last answer went, for the diary of the talks (tools/talks.py): [step, seconds, how many times, words read, seconds for reading, words a second]. A slow one also says how busy the graphics card was"""
+    L, out = SPENT[:], {}; SPENT.clear()
+    for k, s, n, ms, v in L: o = out.setdefault(k, [0, 0, 0, 0, 0]); o[0] += s; o[1] += 1; o[2] += n or 0; o[3] += ms; o[4] = v or o[4]
+    r = {k: [round(x, 1) for x in o] for k, o in out.items()}
+    if sum(o[0] for o in out.values()) > 7:
+        try: r["graphics"] = subprocess.run(["nvidia-smi", "--query-gpu=clocks.sm,utilization.gpu,memory.used,temperature.gpu", "--format=csv,noheader"], capture_output=True, text=True, timeout=3).stdout.strip()
+        except Exception: pass
+    return r
 
 
 SIX = 6                                                  # so many answers he reads before he picks one

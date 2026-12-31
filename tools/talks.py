@@ -18,8 +18,8 @@ class Talks:
             with open(self.now, "a", encoding="utf-8") as f: f.write(json.dumps({"at": time.strftime("%H:%M:%S"), **what}, ensure_ascii=False) + "\n")
             for f in files(self.folder)[:-KEEP]: os.unlink(f)
         except OSError as e: print("the talk was not saved:", repr(e)[:120], flush=True)
-    def answer(self, you, r, quick=""):
-        self.note(you=you or "(silence)", **({"quick": quick} if quick else {}), bee=[p["text"] for p in r.get("play", [])], ids=[p.get("id") for p in r.get("play", [])], glued=[p["text"] for p in r.get("play", []) if p.get("parts")], brain=r.get("brain"), took=r.get("took"), **({"music": r["music"]["title"]} if r.get("music") else {}), **({"note": r["note"]} if r.get("note") else {}))
+    def answer(self, you, r, quick="", steps=None):
+        self.note(you=you or "(silence)", **({"quick": quick} if quick else {}), bee=[p["text"] for p in r.get("play", [])], ids=[p.get("id") for p in r.get("play", [])], glued=[p["text"] for p in r.get("play", []) if p.get("parts")], brain=r.get("brain"), took=r.get("took"), **({"steps": steps} if steps and (r.get("took") or 0) > 7 else {}), **({"music": r["music"]["title"]} if r.get("music") else {}), **({"note": r["note"]} if r.get("note") else {}))
 
 HUH = re.compile(r"^(what|huh|pardon|sorry|come again)\W*$|what do you mean|(do not|don'?t|didn'?t) (understand|get it|make sense)|makes? no sense|say that again|that'?s not what i|you already said|no entiendo|qué dices", re.I)
 def look(T):
@@ -28,7 +28,7 @@ def look(T):
     for n, x in enumerate(T):
         if "threw" in x: W[n].append("thrown out")
         if "you" not in x: continue
-        if x.get("took") and x["took"] > 8: W[n].append(f"slow, {x['took']} s")
+        if x.get("took") and x["took"] > 8: W[n].append(f"slow, {x['took']} s" + "".join(f"; {k}: {v}" if k == "graphics" else f"; {k}: {v[0]} s, {v[1]} times" + (f" ({v[2]} read in {v[3]} s, then {v[4]} a second)" if v[2] else "") for k, v in (x.get("steps") or {}).items()))
         if x.get("note"): W[n].append(x["note"])
         k = re.sub(r"\W+", " ", x["you"].lower()).strip()
         if last is not None and k and x["you"] != "(silence)" and (HUH.search(x["you"]) or k == re.sub(r"\W+", " ", T[last]["you"].lower()).strip()): W[last].append("you did not understand him, or asked again")

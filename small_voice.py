@@ -67,7 +67,8 @@ class Voice:
         """May the voice say these words with this end? -> the end it uses, or None. t: the words as tools/plain.py writes them"""
         if t in self.no: return None
         L = self.mine.get(t) or self.ok.get(t, ""); return end if end in L else "." if end == "," and "." in L else None
-    def new(self, t): return len(t) > 1 and not (t in self.no or t in self.mine or t in self.ok or re.search(r"[^a-z' ]", t))      # nobody listened to it yet
+    HALF = re.compile(r"\b(?:a|an|the|of|to|in|on|at|for|with|and|or|but|my|your|his|her|our|their|is|are|was|were|be|i|you|we|they|he|she|it|that|this|those|these|shall|will)$")      # "plan the", "mars is": the start of something, not worth a check
+    def new(self, t): return len(t) > 1 and not self.HALF.search(t) and not (t in self.no or t in self.mine or t in self.ok or re.search(r"[^a-z' ]", t))      # nobody listened to it yet
     def part(self, words, end):
         i = f"made-{zlib.crc32((words + end).encode()):08x}"; self.known[i] = (words, end); return {"id": i, "text": words, "made": True, "show": ""}
     def sound(self, i):
@@ -101,7 +102,7 @@ class Voice:
         return p
     def learnt(self, t, end): self.mine[t] = "".join(e for e in ENDS if e == end or e in self.mine.get(t, "")); self.keep()
     def want(self, t):
-        if t not in self.wishes and self.new(t): self.wishes = [*self.wishes, t][-60:]
+        if t not in self.wishes and self.new(t): self.wishes = [*self.wishes, t][-24:]
     def study(self, most=3, stop=lambda: False):
         """After a talk: the ears listen to a few words that were missing. The next time Static can say them. stop: somebody talks again, and Static needs the whole laptop for the answer"""
         for t in self.wishes[-most:]:

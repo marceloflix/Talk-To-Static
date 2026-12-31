@@ -132,7 +132,7 @@ REACT = {
   ["I met a famous actor", "I saw a strange light in the sky", "I ate a whole cake", "My neighbor has a snake", "I jumped out of a plane", "I have been awake for two days", "I'm moving to Japan", "I have seven brothers", "I swam with sharks", "I can speak four languages", "There is a monkey in my garden", "I used to live on a boat", "I quit my job", "We danced until morning"]),
  "": ([], ["I think so too", "I want a coffee", "Let's talk about music", "My name is Peter", "I'm at home", "I like pizza", "You are stupid", "Stop talking", "I love you", "I don't know", "Yes please", "I'm going to the store", "Maybe later", "I don't understand you", "You are funny", "Let's play a game", "I'm just sitting here", "I have to go now", "That was a stupid answer", "I like you", "One two three", "Never mind", "You're right", "I need more time", "Turn it up", "I want to be rich", "Thank you", "I'm sorry", "I will do it tomorrow", "I work in an office", "I have a dog", "I missed you", "I called my mother", "I need a break", "I just had lunch"])}
 HEAVY = re.compile(r"\b(accident|divorc\w*|left me|breaking up|broke up|fired|funeral|hospital|cancer|surgery|operation|pregnan\w*|police|arrested|fight|fought|lied|cheat\w*|hate|god|war|doctor|pain\w*|angry|stress\w*|tired of|nobody|no one|my life)\b", re.I)      # too big for a quick "oh, dear": there he listens first
-def card(c): return {**{x: c.get(x) for x in ("id", "text", "dur", "voice", "words", "show", "episode", "verified")}, "from": sources.about(c.get("show") or "", c.get("episode"))}      # what the page gets of a clip
+def card(c): return {**{x: c.get(x) for x in ("id", "text", "dur", "voice", "words", "show", "episode", "verified")}, "text": re.sub(r"(\d): (?=\d\d\b)", r"\1:", c.get("text") or ""), "from": sources.about(c.get("show") or "", c.get("episode"))}      # what the page gets of a clip. "8: 30" is 8:30
 def blank(): return {"history": [], "calm": 1, "sad": False, "more": False, "quiet": 1, "asked": [], "asks": [], "meant": [], "told": [], "past": [], "known": None, "away": 0, "guest": False}      # one talk. told: what the person said about themselves in the part that he can not see any more (compact). calm: replies since the last fumble, quiet: since the last question
 LIKED = .03           # a line you liked (the ✓) wins from one that fits as well, but not from one that fits better, and not from "he just said it"
 def core(text): w = plain(text); return " ".join([x for x in w if x not in FILL] or w)      # "Oh, I'm so sorry, dear" and "I'm sorry" are the same phrase
@@ -279,6 +279,8 @@ Give every reply a mark from 0 to 10: does it make sense as a direct answer to w
 In "marks" write the list of the marks, in the order of the replies."""      # the one who writes can not judge at the same time: its own order was no better than chance (5.7 of 10 for the first, 5.7 for the last). Asked separately it takes replies of 6.8 (measured with 200 replies, 2026-12-29)
 JUDGES = "You are a strict friend who listens to a talk with a funny old radio."
 MARKS = {"type": "object", "properties": {"marks": {"type": "array", "items": {"type": "integer"}}}, "required": ["marks"]}
+TALL = {False: (3, 24), True: (6, 42)}      # a story: so many sentences and words at most, "Talks more" off and on
+def opening(t): w = plain(t); return " ".join(w[:3 if w[:1] and w[0] in ("i", "we", "he", "she", "they", "you", "the", "it") else 2])      # "Mars is a big adventure. Mars is a grand destination. Mars is a big dream." (2026-12-30): one sentence with the same start is enough
 LOOSE = re.compile(r"(?i)\b(a|an|the|my|your|his|her|our|their|of|to|in|on|at|by|for|from|with|and|or|but|if|than|as|because|we've|you've|i've|they've|i'll|you'll|we'll|i'm|you're|we're|they're|very|every)[.!?]*$")      # a sentence that ends like this was cut off
 CALLS = re.compile(r"(?:(?<=, )|(?<=^))((?:Mr|Mrs|Miss|Dr|Doctor|Captain|Professor|Uncle|Aunt|Sergeant|Inspector)\.? )?([A-Z][a-z]{2,})(?=[,.?!])")
 NOT = re.compile(r"(?i)\b(not|no|never|nobody|nothing|none|nowhere|cannot|nor|neither)\b|n['’]t\b"); WHO = re.compile(r"(?i)\b(i|you|we|he|she|they)\b")
@@ -297,7 +299,7 @@ NEAR = .70          # an old line that somebody described as the answer is only 
 LONG = {False: dict(say="3 or 4", write="2 or 3", most=(4, 3), room=38, until=2, made=1, tell="react, answer, then a thought, a small story or a joke about the same thing"),
         True: dict(say="6 or 7", write="4 or 5", most=(7, 6), room=60, until=4, made=2, tell="react, answer, then tell more about it: a small story, what happened next, a thought, a joke, all about the same thing")}
 ENOUGH_SAID = 18    # so many words, and the offline brain stops before it has all its sentences: every one costs about a second
-STORY = re.compile(r"(?i)(?<!to )(?<!i )(?<!ll )\btell (?:me|us) (?:\w+ ){0,3}(?:story|stories|tale)\b|\b(?:want|hear|asking for|asked (?:you )?for|need|how about|what about|know|i'd like|i would like) (?:a|an|another|any|some|one more) (?:\w+ ){0,2}(?:story|stories|tale)\b|^(?:a |another |one more )?(?:\w+ )?story(?:,? please)?[.!?]*$|\bcu[eé]nta(?:me|nos)? (?:\w+ ){0,2}(?:cuento|historia)\b")      # "Tell me a story" got "Stories take too long now. Right now, I want to rest.", and the person had to ask again (2026-12-30)
+STORY = re.compile(r"(?i)\b(?:longer|short|shorter|quick|rest of (?:the|that|your)|more of (?:the|that|your)|(?:finish|continue|go on with) (?:the|that|your)) (?:\w+ )?(?:story|tale)\b|\b(?:story|tale) (?:\w+ ){0,3}(?:longer|short|end)\b|(?<!to )(?<!i )(?<!ll )\btell (?:me|us) (?:\w+ ){0,3}(?:story|stories|tale)\b|\b(?:want|hear|asking for|asked (?:you )?for|need|how about|what about|know|i'd like|i would like) (?:a|an|another|any|some|one more) (?:\w+ ){0,2}(?:story|stories|tale)\b|^(?:a |another |one more )?(?:\w+ )?story(?:,? please)?[.!?]*$|\bcu[eé]nta(?:me|nos)? (?:\w+ ){0,2}(?:cuento|historia)\b")      # "Tell me a story" got "Stories take too long now. Right now, I want to rest.", and the person had to ask again (2026-12-30)
 TALE = "one small funny story about something that happened to you: how it began, what went wrong, and a surprising end. Start telling it right away"
 
 
@@ -316,7 +318,7 @@ class Brain:
         self.rng = rng or random.Random()
         self.seen = os.path.getmtime(diary) if diary and os.path.exists(diary) else 0      # when you talked the last time, also before the app was started again
         self.you = memory.You(diary and os.path.join(os.path.dirname(diary), "you.json")); self.cost = 0      # you: what lasts about the person. cost: questions to Google for the last answer
-        self.voice = small_voice.Voice(os.path.dirname(memo)) if memo else None; self.made = 0; self.alone = -10**6; self.spoke = self.lift = 0      # the stand-in voice, and in how many sentences of this answer it may say a word (0: it is off). alone: when it last said a whole sentence. spoke: when Static last answered
+        self.voice = small_voice.Voice(os.path.dirname(memo)) if memo else None; self.made = 0; self.alone = -10**6; self.spoke = self.lift = 0; self.trusted = False      # the stand-in voice, and in how many sentences of this answer it may say a word (0: it is off). alone: when it last said a whole sentence. spoke: when Static last answered
         self.judge = judge.Judge()                       # his own small judge: is this old line a good answer (judge.py)
         self.empty, self.glued, self.feels = {}, {}, None; self.good = set(); self.mean = self.cue = None; self.fresh()
         self.load(clips)
@@ -571,7 +573,7 @@ class Brain:
         fast = "gemini-3.5-flash-lite"; tired = lambda m: time.time() < self.busy.get(m, 0); tries.sort(key=lambda t: tired(t[0]) and not t[0] == fast == now["model"]); tries = [t for t in tries if time.time() > self.empty.get(t[0], 0)] or tries[:1]      # overloaded a moment ago: last (Flash-Lite not, when he is the main brain: he says no at once, and a moment later he answers again; the bigger ones hang). Nothing left today: not at all
         if now["model"] == fast and not quick and tries[0][0] == fast: tries.insert(1, tries[0])      # normally Google needs 1 to 1.5 seconds, but now and then 4 or more, by bad luck: then the same question starts a second time (soon), and the first answer wins. Only at "minimal": with more effort he always needs longer than that, and every question went out twice (2026-12-29)
         # The first model gets a head start. If it is slow or busy the next one starts too, and the first good answer wins.
-        box, live, err, again, end = queue.Queue(), 0, None, [], time.time() + min(most, PATIENCE[tries[0][1]] + 1)
+        go_t = time.time(); box, live, err, again, end = queue.Queue(), 0, None, [], time.time() + min(most, PATIENCE[tries[0][1]] + 1)
         def go(m, e):
             try: box.put((m, json.loads(gemini(system, text, k, schema, max(1, end-time.time()), m, e)), None))
             except Exception as x: box.put((m, None, x))
@@ -583,7 +585,7 @@ class Brain:
                 if time.time() > end: raise err or TimeoutError()
                 continue
             live -= 1
-            if out is not None: self.used = self.used if quick else m; return out
+            if out is not None: self.used = self.used if quick else m; local_brain.SPENT.append(("Google gives marks" if light else "Google writes", round(time.time()-go_t, 2), None, 0, 0)); return out
             err = err or x; code = getattr(x, "code", 0)
             if code in (400, 401, 403): raise x
             if code in (500, 503) and again.count(m) < (2 if m == fast and not quick else 1) and m != "gemini-3.8-flash": again.append(m); tries.insert(0, (m, MODELS[m]["effort"][0])); wait.insert(0, 1.2); time.sleep(.25*again.count(m)); continue      # busy for a moment: ask again, but not often: Google counts a "busy" as one of the 500 free questions (it was up to 10 for one answer)
@@ -698,9 +700,11 @@ class Brain:
         for L in S.values():
             while not whole and L and L[0] not in can and len(L) > 1 and not L[1].endswith("?"): L = L[1:]      # the start is missing: the rest can often stand alone, but not a question
             play = []
+            begun = {opening(self.words_of(p)) for p in had}
             for x in L:                                  # up to the first gap: what comes after it would hang in the air. had: what he says before it
                 if x not in can or self.mades([*had, *play, can[x]]) > max(self.made, self.mades([*had, *play])): break
-                play.append(can[x])
+                if (o := opening(self.words_of(can[x]))) in begun: continue
+                begun.add(o); play.append(can[x])
             if play: out.setdefault(" ".join(self.words_of(p) for p in play), play)
         return out, like
 
@@ -711,10 +715,11 @@ class Brain:
         how = LONG[self.more]; most = how["most"][1]; asking = asking and text != SILENCE and not STORY.search(text); self.used = OFFLINE
         self.compact(local_brain.ROOM)                   # the talk was perhaps with Gemini until now, and is longer than he can read
         H = self.small(text, asking); A = local_brain.write(H, how["room"]); C, like = self.sayable(A, most); self.meant = [x.strip() for a in A for x in re.findall(r"[^.!?]+\?", a)]
-        close = self.answers(text, 30)
+        about = "Tell me a story." if STORY.search(text) else text      # "that was a very short story": not a line about short things
+        close = self.answers(about, 30)
         for i, s in list(close.items())[:12]:            # and real old lines that somebody described as the answer to exactly this: the wittiest he has
             if s > FITS and (s > SURE or like.get(i, 0) > NEAR) and self.about[i]["alone"] > 1 and not (ASKED.search(text) and ASKS(self.clips[i]["text"])): C.setdefault(self.clips[i]["text"], [{"id": i, "how": "full"}])
-        for a, b in self.couples(text): C.setdefault(self.clips[a]["text"] + " " + self.clips[b]["text"], [{"id": a, "how": "full"}, {"id": b, "how": "full"}])
+        for a, b in self.couples(about): C.setdefault(self.clips[a]["text"] + " " + self.clips[b]["text"], [{"id": a, "how": "full"}, {"id": b, "how": "full"}])
         C = {t: p for t, p in C.items() if plain(t) != plain(text) and not knows.OTHER.search(t)}      # not your own words back, and never "My name is John."
         if not asking: C = {t: p for t, p in C.items() if not (ASKS(self.words_of(p[-1])) or "?" in t and STORY.search(text))} or C
         if not C:                                        # nothing can be said exactly: old lines that come close to one of his answers, and he takes the one that makes sense
@@ -727,7 +732,7 @@ class Brain:
             if self.voice.sentence(say): self.alone = self.n; break
             del C[say]                                   # the ears do not understand it, or they sleep: the next best answer
         if not C: return self.nearest([[x] for x in re.findall(r"[^.!?]+[.!?]*", A[0])[:most]] or [[text]], text, fumble), "happy", A[0]
-        play = list(C[say]); play = self.further(H, play, asking, how["until"], STORY.search(text)); odd = [i for i in self.closest(text, 9) if i not in [p["id"] for p in play]][4:] if fumble else []      # the wrong station shares a word with what was said
+        play = list(C[say]); play = self.further(H, play, asking, TALL[self.more][0] if STORY.search(text) else how["until"], STORY.search(text)); odd = [i for i in self.closest(text, 9) if i not in [p["id"] for p in play]][4:] if fumble else []      # the wrong station shares a word with what was said
         return [{"id": self.rng.choice(odd), "how": "drift"}, *play] if odd else play, "silly" if odd else "happy", " / ".join(A)
 
     def whole_made(self, text, A, C):
@@ -746,12 +751,12 @@ class Brain:
         """A small brain seldom gets three good sentences right at once, so he says what he has and then thinks about the next one (fewer drafts: it has to be quick), until there are enough"""
         known = {"that", "this", "what", "have", "just", "with", "it's", "that's", *plain(H[-1]["content"])}; big = lambda t: {stem(w) for w in plain(t) if len(w) > 3 and w not in known}; end, stuck = [], 0
         if until > 2 and 1 < len(play) < until and ASKS(self.words_of(play[-1])): *play, last = play; end = [last]      # his question stays the last thing he says
-        while len(play) + len(end) < until and not (len(play) + len(end) > 2 and sum(len(plain(self.words_of(p))) for p in [*play, *end]) >= ENOUGH_SAID):
+        while len(play) + len(end) < until and not (len(play) + len(end) > 2 and sum(len(plain(self.words_of(p))) for p in [*play, *end]) >= (TALL[self.more][1] if tale else ENOUGH_SAID)):
             said = " ".join(self.words_of(p) for p in play); ask = asking and not end and "?" not in said and len(play) == until-1
-            G = [*H, {"role": "assistant", "content": said}, {"role": "user", "content": f"(Go on talking. {'Ask me a short friendly question about it' if ask else 'What happened next in your story? One short sentence' if tale else 'One more short sentence that follows from what you just said, a thought or a joke about it'}, 3 to 8 words.)"}]
+            G = [*H, {"role": "assistant", "content": said}, {"role": "user", "content": f"(Go on talking. {'Ask me a short friendly question about it' if ask else 'Go on with your story: ' + ('what happened next, what went wrong' if until - len(play) > 2 else 'how did it end? A surprise') + '. Two or three short sentences' if tale else 'One more short sentence that follows from what you just said, a thought or a joke about it'}, 3 to 8 words.)"}]
             fresh = lambda t: " ".join(plain(t)) not in " ".join(plain(said)) and not (ASKS(t) and (end or "?" in said or not ask and until > 2)) and not (NICE.search(t) and NICE.search(said)) and (until < 3 or len(big(t) & big(said)) <= len(big(t))/2)      # nothing he just said in other words
             try:
-                A = local_brain.write(G, 18, 5); C = {t: p for t, p in self.sayable(A, 1, [*play, *end])[0].items() if fresh(t)}
+                A = local_brain.write(G, 40 if tale else 18, 5); C = {t: p for t, p in self.sayable(A, min(3, until-len(play)) if tale else 1, [*play, *end])[0].items() if fresh(t)}
                 if not C and until > 2 and self.mean: C = {t: [{"id": i, "how": "full"}] for N in self.mean.near([a for a in dict.fromkeys(A) if plain(a)], 40) or [] for i, w in self.new(N, 2) if w > .76 and fresh(t := self.clips[i]["text"]) and i not in self.calls}      # no words for it: old lines that come close
                 if not C:
                     if stuck or until < 3: break
@@ -789,7 +794,7 @@ class Brain:
             try: self.cost += 1; marks = self.ask(JUDGES, JUDGE % (talk, note, "\n".join(f"{n}. {t}" for n, t in enumerate(T, 1)), kind), k, MARKS, most=max(2.5, 7.5-time.time()+go) if self.setting()["effort"] == "minimal" else 99, soon=1.3, light=True)["marks"]      # giving marks never needs the bigger effort: that made every answer wait twice: 7 to 12 seconds
             except Exception as e:                       # nobody is free to judge: the first reply that is complete
                 if getattr(e, "code", 0) in (400, 401, 403): raise
-        if len(marks) == len(T): say = max(zip(T, marks), key=lambda x: x[1] - C[x[0]][1] - .5*self.mades(C[x[0]][0]) + (.5 if asking and x[0].endswith("?") else 0))[0]
+        if len(marks) == len(T): say = max(zip(T, marks), key=lambda x: x[1] - C[x[0]][1] - .5*self.mades(C[x[0]][0]) + (.6*min(6, len(C[x[0]][0])) if tale and self.more else 0) + (.5 if asking and x[0].endswith("?") else 0))[0]
         else: say = next(iter(sorted(C, key=lambda t: C[t][1])))
         return C[say][0], "happy", out.get("means", "")
 
@@ -833,14 +838,15 @@ class Brain:
         """A new start: he forgets the whole talk"""
         self.busy, self.used, self.eager, self.late = {}, DEFAULT, 1, False; self.__dict__.update(blank())      # late: the offline brain has to read the shorter talk again
 
-    def setting(self): return {"model": "gemini-3.5-flash-lite", "effort": "minimal"} if self.guest else settings()      # guests never use up the owner's few questions for the bigger models
+    def setting(self): return {"model": "gemini-3.5-flash-lite", "effort": "minimal"} if self.guest and not self.trusted else settings()      # guests never use up the owner's few questions for the bigger models
 
     @contextlib.contextmanager
-    def talk_of(self, talk):
-        """For a guest of the family link: his own talk goes in, and comes out again. talk: a dict that belongs to him, empty at the start"""
+    def talk_of(self, talk, trusted=False):
+        """For a guest of the family link: his own talk goes in, and comes out again. talk: a dict that belongs to him, empty at the start. trusted: with the brain that the owner chose, also the offline one (family.py, "all")"""
+        self.trusted = trusted
         mine = {x: getattr(self, x) for x in blank()}; self.__dict__.update({**blank(), **talk, "guest": True})
         try: yield
-        finally: talk.update({x: getattr(self, x) for x in blank()}); self.__dict__.update(mine)
+        finally: talk.update({x: getattr(self, x) for x in blank()}); self.__dict__.update(mine); self.trusted = False
 
     def reply(self, text, silent=False, more=False, heard=False):
         """silent: the person said nothing for a while, so he starts by himself. more: he likes to talk (never when somebody is sad: then he listens). heard: the words came from the microphone"""
@@ -851,6 +857,8 @@ class Brain:
         if not silent and not self.sad and self.jokes and self.jokes.wants(text, self.history[-1] if self.history else "") and (L := self.jokes.pick({**self.clips, **self.funny}, lambda i: self.ago(i) + self.rng.random())): return self.joke(text, L, t)
         if not silent and not self.guest and (W := knows.wants(text)) and (play := self.tell(W)): return self.at_once(text, play, "you", t)
         if not silent and knows.yours(text, self.history[-2] if len(self.history) > 1 else "") and (play := self.my_name(text, asking, heard)): return self.at_once(text, play, "name", t)
+        if not silent and knows.CLOCK.search(text.strip().replace("’", "'")) and (play := self.what_time()): return self.at_once(text, play, "clock", t)
+        if not silent and countdown.forward(text) and (play := next(iter(countdown.ways(self, True)), None)): return self.at_once(text, play, "countdown", t)
         if not silent and countdown.wants(text) and (play := self.count_down()): return self.at_once(text, play, "countdown", t)
         away = 0 if self.guest or not self.seen else (t-self.seen)/86400
         if not self.guest: self.seen = t
@@ -866,7 +874,7 @@ class Brain:
                 note = {400: "Google did not accept the key.", 401: "Google did not accept the key.", 403: "Google did not accept the key.", 429: "The free limit is used up for now."}.get(e.code, f"Google had a problem ({e.code}).")
             except Exception as e:
                 note = f"Could not reach Gemini ({type(e).__name__})."
-        if not play and not self.guest and local_brain.there():             # (a guest never wakes the offline brain: it takes 2 GB of the owner's laptop) no internet, no key or no free questions left: the laptop thinks for itself
+        if not play and (not self.guest or self.trusted) and local_brain.there():             # (a guest normally never wakes the offline brain: it takes 2 GB of the owner's laptop) no internet, no key or no free questions left: the laptop thinks for itself
             try:
                 if not offline and not local_brain.start(max(.1, 6.5-time.time()+t)):         # it is still waking up, that is for the next question: say the closest line now
                     play = self.tidy(self.nearest([[text]], text, fumble), fumble); brain = "simple"; raise InterruptedError
@@ -946,6 +954,18 @@ class Brain:
         new = re.search(r"(?i)\bmy name(?:'s| is)|\bi'?m called\b|\bme llamo\b", text) and not knows.TOLD.search(text); L = knows.MEET if new else knows.ASK if asking and not self.guest and not self.you.name() else ()
         if L := [i for i, c in self.clips.items() if c["text"] in L and not self.just(i)]: play.append({"id": min(L, key=lambda i: (-self.ago(i), self.rng.random())), "how": "full"})
         return play
+
+    def what_time(self):
+        """The real time, now: old numbers one after the other, and as few pieces as possible"""
+        d = time.localtime(); ways = [(x, P) for x in knows.clock(d.tm_hour, d.tm_min) if (P := self.build(x, False))]
+        if not ways: return None
+        say, P = min(ways, key=lambda x: (any(p.get("made") for p in x[1]), len(x[1]))); return [{"id": 0, "how": "build", "say": say, "parts": P}]
+
+    def room(self):
+        """How full the offline brain's memory of this talk is -> {"full": percent, "left": how many questions still fit}, for the small sign on the paper. None with Gemini"""
+        if self.setting()["model"] != OFFLINE: return None
+        used, turns = sum(map(local_brain.size, self.history)), len(self.history)//2; one = used/turns if turns > 2 else 44 if self.more else 32      # measured in real talks: 44 with "Talks more"
+        return {"full": min(100, round(100*used/local_brain.ROOM)), "left": max(0, int((local_brain.ROOM-used)/one))}
 
     def count_down(self):
         """Ten to one: once in old words of his own, once the real thing from 1966 (countdown.py)"""

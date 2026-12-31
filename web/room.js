@@ -1,5 +1,5 @@
 // The living room behind Static: the light in the air, and dust that shines only where the light falls (from the film, film/video/film.js). The day itself is in style.css.
-// A small picture does it: half as sharp as the screen, 20 times a second. It stands still when the page is hidden, or when the computer asks for less movement.
+// A small picture does it: half as sharp as the screen, 20 times a second. The light of the day (style.css) moves with the same 20 pictures: by itself the browser would draw the whole window again as often as the screen can, on the graphics card that the offline brain needs. It stands still when the page is hidden, or when the computer asks for less movement.
 const $ = s => document.querySelector(s), room = $("#room"), back = $("#room .back"), wall = $(".wall"), SHADE = 2205, CURTAIN = 366, cv = $("#air"), g = cv.getContext("2d"), LONG = 300, W = 160, H = 100, calm = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), soft = k => { k = clamp(k); return k * k * (3 - 2 * k); }, step = (p, q, v) => soft((v - p) / (q - p));
 
@@ -27,5 +27,9 @@ function draw(t, p) {
   sg.putImageData(pic, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.globalAlpha = 1; g.imageSmoothingQuality = "high"; g.drawImage(small, 0, 0, cv.width, cv.height); g.fillStyle = moon > .5 ? "#d5e2ff" : lamp > .5 ? "#ffe3b4" : "#fff3d6";
   for (const d of DUST) { const x = (((d.x * wide + d.u * t + 16 * Math.sin(t * d.s + d.p) + 7 * Math.sin(t * d.s * 2.3 + d.p * 3)) % wide) + wide) % wide, y = (((d.y * high + d.v * t + 12 * Math.sin(t * d.s * .8 + d.p * 2) + 5 * Math.sin(t * d.s * 2.9 + d.p)) % high) + high) % high, near = lit[Math.min(H - 1, y / high * H | 0) * W + Math.min(W - 1, x / wide * W | 0)], a = d.o * (.07 + .93 * Math.min(1, near * 3)) * (.7 + .3 * Math.sin(t * d.w + d.p * 5)) * clamp(Math.min(x, wide - x, y, high - y) / 40); if (a < .012) continue; g.globalAlpha = a; g.beginPath(); g.arc(x / 2, y / 2, d.r, 0, 7); g.fill(); }
 }
+let paced = null; function pace(now) {      // the animations of the day stand still, and go on one step with every picture
+  if (!paced || !paced.length) { paced = (document.getAnimations?.() || []).filter(a => a.animationName && a.effect?.target?.closest?.("#room, .dusk")).map(a => { a.pause(); return [a, a.currentTime ?? 0, now]; }); return; }
+  for (const [a, from, at] of paced) a.currentTime = from + now - at;
+}
 let last = 0, film; const day = () => { film ||= $("#room .at-night").getAnimations?.()[0]; return film?.effect.getComputedTiming().progress ?? ((performance.now() - born) / 1000 / LONG) % 1; };      // the time of the wall itself: they always go together
-(function go(now = 0) { if (now - last > 45 || !last) { last = now || 1; draw(calm.matches ? 0 : performance.now() / 1000, calm.matches ? 0 : day()); } if (!calm.matches) requestAnimationFrame(go); })(); if (calm.matches) new ResizeObserver(() => draw(0, 0)).observe(back);
+(function go(now = 0) { if (now - last > 45 || !last) { last = now || 1; if (!calm.matches) pace(performance.now()); draw(calm.matches ? 0 : performance.now() / 1000, calm.matches ? 0 : day()); } if (!calm.matches) requestAnimationFrame(go); })(); if (calm.matches) new ResizeObserver(() => draw(0, 0)).observe(back);
